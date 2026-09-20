@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>홍만봇 검색</title>
+<style>
+  body { font-family: sans-serif; text-align: center; padding: 20px; }
+  input { padding: 8px; font-size: 16px; }
+  button { padding: 8px 16px; font-size: 16px; }
+  .card { display: inline-block; margin: 10px; }
+  .card img { width: 200px; border-radius: 8px; }
+</style>
+</head>
+<body>
+  <h1>홍만봇 감정 검색</h1>
+  <input id="emotionInput" placeholder="예: 슬픔">
+  <button onclick="search()">검색</button>
+  <div id="result"></div>
+
+<script>
+async function search() {
+  const emotion = document.getElementById('emotionInput').value;
+  const res = await fetch(`http://localhost:3000/hongman-mood/search?emotion=${emotion}`);
+  const data = await res.json();
+  const result = document.getElementById('result');
+  result.innerHTML = '';
+  data.forEach(mood => {
+    result.innerHTML += `
+      <div class="card">
+        <img src="${mood.imageUrl}">
+        <p>${mood.comment}</p>
+      </div>
+    `;
+  });
+}
+</script>
+</body>
+</html>
