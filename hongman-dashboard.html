@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>홍만봇 대시보드</title>
+<style>
+  :root {
+    --pink: #ff5ca8;
+    --yellow: #ffd93d;
+    --blue: #4dd8ff;
+    --purple: #a06bff;
+    --green: #4dffa0;
+    --dark: #1a1a2e;
+    --card: #ffffff;
+
+    --lava1: #ff3d00;
+    --lava2: #ff8f00;
+    --lava3: #ffd600;
+    --lava-deep: #4a0000;
+    --lava-bg: #150404;
+    --lava-card: #241010;
+    --lava-text: #ffe4c4;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    font-family: 'Segoe UI', -apple-system, sans-serif;
+    background:
+      radial-gradient(circle at 20% 20%, rgba(255,61,0,0.35), transparent 40%),
+      radial-gradient(circle at 80% 30%, rgba(255,143,0,0.3), transparent 45%),
+      radial-gradient(circle at 50% 90%, rgba(255,61,0,0.4), transparent 50%),
+      linear-gradient(135deg, var(--lava-bg) 0%, var(--lava-deep) 50%, #1a0500 100%);
+    background-size: 200% 200%, 200% 200%, 200% 200%, 100% 100%;
+    animation: lavaFlow 14s ease-in-out infinite;
+    color: var(--lava-text);
+    min-height: 100vh;
+    padding-bottom: 60px;
+  }
+
+  @keyframes lavaFlow {
+    0%   { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
+    50%  { background-position: 100% 50%, 0% 60%, 40% 40%, 0 0; }
+    100% { background-position: 0% 0%, 100% 0%, 50% 100%, 0 0; }
+  }
+
+  header {
+    text-align: center;
+    padding: 40px 20px 20px;
+  }
+
+  header h1 {
+    font-size: 42px;
+    margin: 0;
+    background: linear-gradient(90deg, var(--lava3), var(--lava2), var(--lava1));
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    font-weight: 900;
+    text-shadow: 0 0 30px rgba(255, 100, 0, 0.5);
+  }
+
+  header p {
+    color: #cfa08a;
+    margin-top: 8px;
+    font-size: 15px;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 20px;
+  }
+
+  .panel {
+    background: rgba(36, 16, 16, 0.75);
+    backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 140, 0, 0.25);
+    border-radius: 20px;
+    padding: 24px;
+    margin-bottom: 24px;
+    box-shadow: 0 8px 30px rgba(255, 61, 0, 0.2);
+  }
+
+  .panel h2 {
+    margin-top: 0;
+    font-size: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--lava-text);
+  }
+
+  .form-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  input {
+    flex: 1;
+    min-width: 140px;
+    padding: 12px 14px;
+    border: 2px solid rgba(255, 140, 0, 0.3);
+    border-radius: 12px;
+    font-size: 14px;
+    outline: none;
+    transition: border 0.2s;
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--lava-text);
+  }
+
+  input::placeholder {
+    color: #a87a5f;
+  }
+
+  input:focus {
+    border-color: var(--lava2);
+  }
+
+  button {
+    padding: 12px 22px;
+    border: none;
+    border-radius: 12px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    color: white;
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+
+  button:active { transform: scale(0.96); }
+
+  .btn-create {
+    background: linear-gradient(90deg, var(--lava1), var(--lava2));
+    box-shadow: 0 4px 18px rgba(255, 61, 0, 0.5);
+  }
+
+  .btn-search {
+    background: linear-gradient(90deg, var(--lava2), var(--lava3));
+    box-shadow: 0 4px 18px rgba(255, 143, 0, 0.5);
+    color: #2b1300;
+  }
+
+  .btn-clear {
+    background: rgba(255,255,255,0.08);
+    color: var(--lava-text);
+    box-shadow: none;
+    border: 1px solid rgba(255,140,0,0.2);
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 18px;
+    margin-top: 18px;
+    perspective: 1000px;
+  }
+
+  .card {
+    background: rgba(36, 16, 16, 0.85);
+    border: 1px solid rgba(255, 140, 0, 0.2);
+    border-radius: 18px;
+    overflow: hidden;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.3);
+    transition: transform 0.12s ease-out, box-shadow 0.12s ease-out;
+    position: relative;
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .card img {
+    width: 100%;
+    height: 160px;
+    object-fit: cover;
+    display: block;
+    background: #2b1a1a;
+  }
+
+  .card .body {
+    padding: 14px;
+  }
+
+  .badge {
+    display: inline-block;
+    background: linear-gradient(90deg, var(--lava3), var(--lava1));
+    color: #2b1300;
+    font-weight: 800;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+
+  .id-tag {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: rgba(0,0,0,0.6);
+    color: var(--lava3);
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+
+  .comment {
+    font-size: 13px;
+    color: #d8b8a5;
+    margin: 6px 0 12px;
+    min-height: 32px;
+  }
+
+  .card-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .card-actions button {
+    flex: 1;
+    padding: 8px;
+    font-size: 12px;
+  }
+
+  .btn-edit {
+    background: var(--green);
+    color: var(--dark);
+  }
+
+  .btn-delete {
+    background: #ff6b6b;
+  }
+
+  .hero {
+    width: 100%;
+    padding: 0 20px;
+    margin-bottom: 24px;
+  }
+
+  .hero-label {
+    max-width: 960px;
+    margin: 0 auto 12px;
+    font-size: 15px;
+    font-weight: 700;
+    color: var(--lava-text);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .quick-photos {
+    max-width: 960px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-auto-rows: 38vh;
+    gap: 14px;
+    perspective: 1200px;
+  }
+
+  .quick-thumb {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: rgba(0,0,0,0.35);
+    border-radius: 24px;
+    cursor: pointer;
+    border: 5px solid transparent;
+    transition: transform 0.12s ease-out, border 0.15s, box-shadow 0.12s ease-out;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.14);
+    transform-style: preserve-3d;
+    will-change: transform;
+  }
+
+  .quick-thumb:hover {
+    border-color: var(--lava2);
+  }
+
+  .quick-thumb.selected {
+    border-color: var(--lava3);
+    box-shadow: 0 10px 30px rgba(255, 180, 0, 0.55);
+  }
+
+  .hero-hint {
+    max-width: 960px;
+    margin: 12px auto 0;
+    font-size: 13px;
+    color: #999;
+    text-align: center;
+  }
+
+  @media (max-width: 640px) {
+    .quick-photos { grid-template-columns: 1fr; grid-auto-rows: 26vh; }
+  }
+
+  .empty-msg {
+    text-align: center;
+    color: #b58a72;
+    padding: 40px 0;
+    font-size: 14px;
+  }
+
+  .status {
+    font-size: 13px;
+    color: #888;
+    margin-top: 8px;
+    min-height: 18px;
+  }
+
+  .status.error { color: #e63946; }
+  .status.ok { color: #2a9d8f; }
+
+  #fireCanvas {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    z-index: 0;
+    pointer-events: none;
+  }
+
+  header, .hero, .container {
+    position: relative;
+    z-index: 1;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="fireCanvas"></canvas>
+
+<header>
+  <h1>🐣 홍만봇 대시보드</h1>
+  <p>홍만이의 감정을 기록하고 조회하는 곳</p>
+</header>
+
+<div class="hero">
+  <div class="hero-label">🐣 오늘의 홍만이 후보들</div>
+  <div class="quick-photos" id="quickPhotos">
+    <img src="hongman-photos/photo1.jpg" onclick="pickPhoto('hongman-photos/photo1.jpg')" class="quick-thumb">
+    <img src="hongman-photos/photo2.jpg" onclick="pickPhoto('hongman-photos/photo2.jpg')" class="quick-thumb">
+    <img src="hongman-photos/photo3.jpg" onclick="pickPhoto('hongman-photos/photo3.jpg')" class="quick-thumb">
+    <img src="hongman-photos/photo4.jpg" onclick="pickPhoto('hongman-photos/photo4.jpg')" class="quick-thumb">
+  </div>
+</div>
+
+<div class="container">
+
+  <div class="panel">
+    <h2>➕ 홍만이 감정 등록 / 수정</h2>
+    <div class="form-row">
+      <input id="emotionInput" placeholder="감정 (예: 슬픔)">
+      <input id="imageUrlInput" placeholder="이미지 URL">
+    </div>
+    <div class="form-row">
+      <input id="commentInput" placeholder="한 마디">
+    </div>
+    <div class="form-row">
+      <button class="btn-create" onclick="submitForm()" id="submitBtn">등록하기</button>
+      <button class="btn-clear" onclick="resetForm()">취소</button>
+    </div>
+    <div class="status" id="formStatus"></div>
+  </div>
+
+  <div class="panel">
+    <h2>🔍 감정으로 검색</h2>
+    <div class="form-row">
+      <input id="searchInput" placeholder="예: 슬픔">
+      <button class="btn-search" onclick="searchByEmotion()">검색</button>
+      <button class="btn-clear" onclick="loadAll()">전체보기</button>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>📋 홍만이 목록</h2>
+    <div class="grid" id="moodGrid"></div>
+    <div class="empty-msg" id="emptyMsg" style="display:none;">등록된 홍만이가 없어요</div>
+  </div>
+
+</div>
+
+<script>
+// ---- 불타는 배경 효과 (canvas 파티클) ----
+(function() {
+  const canvas = document.getElementById('fireCanvas');
+  const ctx = canvas.getContext('2d');
+  let w, h;
+  function resize() {
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  resize();
+  window.addEventListener('resize', resize);
+
+  const PARTICLE_COUNT = 220;
+  const particles = [];
+
+  function spawn(p) {
+    p.x = Math.random() * w;
+    p.y = h + Math.random() * 60;
+    p.size = 30 + Math.random() * 70;
+    p.speed = 1.2 + Math.random() * 3;
+    p.drift = (Math.random() - 0.5) * 1.4;
+    p.life = 0;
+    p.maxLife = 90 + Math.random() * 110;
+    p.wobble = Math.random() * Math.PI * 2;
+  }
+
+  for (let i = 0; i < PARTICLE_COUNT; i++) {
+    const p = {};
+    spawn(p);
+    p.y = Math.random() * h;
+    particles.push(p);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, w, h);
+
+    // 화면 하단에서 이글거리는 불빛 베이스
+    const baseGlow = ctx.createLinearGradient(0, h, 0, h - 260);
+    baseGlow.addColorStop(0, 'rgba(255, 90, 0, 0.55)');
+    baseGlow.addColorStop(1, 'rgba(255, 90, 0, 0)');
+    ctx.fillStyle = baseGlow;
+    ctx.fillRect(0, h - 260, w, 260);
+
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (const p of particles) {
+      p.life++;
+      p.y -= p.speed;
+      p.wobble += 0.06;
+      p.x += p.drift + Math.sin(p.wobble) * 1.1;
+
+      const t = p.life / p.maxLife;
+      const alpha = Math.sin(Math.PI * t) * 0.85;
+      const size = p.size * (1 - t * 0.35);
+
+      const grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, size);
+      grad.addColorStop(0, `rgba(255, 255, 200, ${alpha})`);
+      grad.addColorStop(0.25, `rgba(255, 200, 0, ${alpha * 0.95})`);
+      grad.addColorStop(0.55, `rgba(255, 90, 0, ${alpha * 0.75})`);
+      grad.addColorStop(0.85, `rgba(255, 20, 0, ${alpha * 0.35})`);
+      grad.addColorStop(1, 'rgba(255, 0, 0, 0)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (p.life >= p.maxLife || p.y < -size) {
+        spawn(p);
+      }
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    requestAnimationFrame(draw);
+  }
+  draw();
+})();
+
+const API_BASE = 'http://localhost:3000/hongman-mood';
+let editingId = null;
+
+// ---- 입체적인(3D 틸트) 카드 효과 ----
+function attachTilt(el, maxTilt = 14) {
+  el.addEventListener('mousemove', (e) => {
+    const rect = el.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    const rotateY = (x - 0.5) * maxTilt * 2;
+    const rotateX = -(y - 0.5) * maxTilt * 2;
+    el.style.transform = `perspective(900px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.04, 1.04, 1.04)`;
+    const shadowX = (x - 0.5) * 30;
+    const shadowY = (y - 0.5) * 30;
+    el.style.boxShadow = `${shadowX}px ${shadowY + 14}px 30px rgba(255, 90, 0, 0.35)`;
+  });
+  el.addEventListener('mouseleave', () => {
+    el.style.transform = 'perspective(900px) rotateX(0deg) rotateY(0deg) scale3d(1,1,1)';
+    el.style.boxShadow = '';
+  });
+}
+
+document.querySelectorAll('.quick-thumb').forEach(el => attachTilt(el, 12));
+
+function pickPhoto(path) {
+  document.getElementById('imageUrlInput').value = path;
+  document.querySelectorAll('.quick-thumb').forEach(el => el.classList.remove('selected'));
+  event.target.classList.add('selected');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+async function loadAll() {
+  try {
+    const res = await fetch(API_BASE);
+    const data = await res.json();
+    renderMoods(data);
+  } catch (e) {
+    showStatus('formStatus', '서버 연결 실패 (서버 켜져있는지 확인!)', 'error');
+  }
+}
+
+async function searchByEmotion() {
+  const emotion = document.getElementById('searchInput').value.trim();
+  if (!emotion) { loadAll(); return; }
+  try {
+    const res = await fetch(`${API_BASE}/search?emotion=${encodeURIComponent(emotion)}`);
+    const data = await res.json();
+    renderMoods(data);
+  } catch (e) {
+    showStatus('formStatus', '검색 실패', 'error');
+  }
+}
+
+function renderMoods(moods) {
+  const grid = document.getElementById('moodGrid');
+  const emptyMsg = document.getElementById('emptyMsg');
+  grid.innerHTML = '';
+
+  if (!moods || moods.length === 0) {
+    emptyMsg.style.display = 'block';
+    return;
+  }
+  emptyMsg.style.display = 'none';
+
+  moods.forEach(mood => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <span class="id-tag">#${mood.id}</span>
+      <img src="${mood.imageUrl}" onerror="this.style.opacity=0.2">
+      <div class="body">
+        <span class="badge">${escapeHtml(mood.emotion)}</span>
+        <div class="comment">${escapeHtml(mood.comment)}</div>
+        <div class="card-actions">
+          <button class="btn-edit" onclick='startEdit(${JSON.stringify(mood)})'>수정</button>
+          <button class="btn-delete" onclick="deleteMood(${mood.id})">삭제</button>
+        </div>
+      </div>
+    `;
+    grid.appendChild(card);
+    attachTilt(card, 10);
+  });
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str ?? '';
+  return div.innerHTML;
+}
+
+async function submitForm() {
+  const emotion = document.getElementById('emotionInput').value.trim();
+  const imageUrl = document.getElementById('imageUrlInput').value.trim();
+  const comment = document.getElementById('commentInput').value.trim();
+
+  if (!emotion || !imageUrl || !comment) {
+    showStatus('formStatus', '빈 칸을 다 채워줘!', 'error');
+    return;
+  }
+
+  const body = { emotion, imageUrl, comment };
+
+  try {
+    if (editingId === null) {
+      await fetch(API_BASE, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      showStatus('formStatus', '등록 완료!', 'ok');
+    } else {
+      await fetch(`${API_BASE}/${editingId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      showStatus('formStatus', '수정 완료!', 'ok');
+    }
+    resetForm();
+    loadAll();
+  } catch (e) {
+    showStatus('formStatus', '요청 실패', 'error');
+  }
+}
+
+function startEdit(mood) {
+  editingId = mood.id;
+  document.getElementById('emotionInput').value = mood.emotion;
+  document.getElementById('imageUrlInput').value = mood.imageUrl;
+  document.getElementById('commentInput').value = mood.comment;
+  document.getElementById('submitBtn').textContent = `#${mood.id} 수정하기`;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function resetForm() {
+  editingId = null;
+  document.getElementById('emotionInput').value = '';
+  document.getElementById('imageUrlInput').value = '';
+  document.getElementById('commentInput').value = '';
+  document.getElementById('submitBtn').textContent = '등록하기';
+  document.getElementById('formStatus').textContent = '';
+}
+
+async function deleteMood(id) {
+  try {
+    await fetch(`${API_BASE}/${id}`, { method: 'DELETE' });
+    loadAll();
+  } catch (e) {
+    showStatus('formStatus', '삭제 실패', 'error');
+  }
+}
+
+function showStatus(elId, msg, type) {
+  const el = document.getElementById(elId);
+  el.textContent = msg;
+  el.className = 'status ' + type;
+  setTimeout(() => { el.textContent = ''; el.className = 'status'; }, 3000);
+}
+
+loadAll();
+</script>
+
+</body>
+</html>

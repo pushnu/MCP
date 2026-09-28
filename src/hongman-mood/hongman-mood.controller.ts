@@ -1,22 +1,22 @@
 import { Body, Controller, Get, Param, Post, Put, Delete, Query } from '@nestjs/common';
 import { HongmanMoodService } from './hongman-mood.service.js';
-import { HongmanMood } from './interface/hongman-mood.interface.js';
+import { HongmanMood } from './hongman-mood.entity.js';
 import { CreateHongmanMoodDto } from './CreateHongmanMoodDto.js';
 
 @Controller('hongman-mood')
 export class HongmanMoodController {
     constructor(private hongmanmoodService:HongmanMoodService){};
     @Get()
-    findAll():HongmanMood[]{
+    findAll(): Promise<HongmanMood[]>{
         return this.hongmanmoodService.findAll();
     }
     @Get('search')
-    findByEmotion(@Query('emotion') emotion: string): HongmanMood[] {
+    findByEmotion(@Query('emotion') emotion: string): Promise<HongmanMood[]> {
             return this.hongmanmoodService.findByEmotion(emotion);
     }
 
     @Get(':id')
-    findOne(@Param('id')id:string):HongmanMood | undefined{
+    findOne(@Param('id')id:string):Promise<HongmanMood | null>{
         return this.hongmanmoodService.findOne(+id);
     }
     @Post()

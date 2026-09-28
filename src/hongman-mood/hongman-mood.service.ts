@@ -1,28 +1,40 @@
 import { Injectable } from '@nestjs/common';
-import { HongmanMood } from './interface/hongman-mood.interface.js';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { HongmanMood } from './hongman-mood.entity.js';
 import { CreateHongmanMoodDto } from './CreateHongmanMoodDto.js';
 
 @Injectable()
 export class HongmanMoodService {
-    private readonly moods:HongmanMood[]=[];
-    create(mood:CreateHongmanMoodDto){
-        const newMood={...mood, id:this.moods.length+1};
-        this.moods.push(newMood);
+    constructor(
+        @InjectRepository(HongmanMood)
+        private moodRepository: Repository<HongmanMood>,
+    ) {}
+
+    async create(mood: CreateHongmanMoodDto) {
+        const newMood = this.moodRepository.create(mood);
+        return this.moodRepository.save(newMood);
     }
-    findAll():HongmanMood[]{
-        return this.moods;
+
+    findAll(): Promise<HongmanMood[]> {
+        return this.moodRepository.find();
     }
-    findOne(id:number):HongmanMood | undefined{
-        return this.moods.find(mood=>mood.id===id);
+
+    findOne(id: number): Promise<HongmanMood | null> {
+        return this.moodRepository.findOneBy({ id });
     }
-    update(id:number,mood:CreateHongmanMoodDto){
-        this.moods[this.moods.findIndex(m=>m.id===id)]= {...mood,id: id}
+
+    async update(id: number, mood: CreateHongmanMoodDto) {
+        await this.moodRepository.update(id, mood);
     }
-    remove(id:number):HongmanMood | undefined{
-        const index=this.moods.findIndex(m=>m.id===id);
-        return this.moods.splice(index,1)[0]
+
+    async remove(id: number) {
+        const found = await this.moodRepository.findOneBy({ id });
+        await this.moodRepository.delete(id);
+        return found;
     }
-    findByEmotion(emotion: string): HongmanMood[] {
-        return this.moods.filter(mood => mood.emotion === emotion);
+
+    findByEmotion(emotion: string): Promise<HongmanMood[]> {
+        return this.moodRepository.find({ where: { emotion } });
     }
 }
