@@ -9,12 +9,22 @@ import { HongmanMood } from './hongman-mood/hongman-mood.entity.js';
 
 @Module({
   imports: [
-    TypeOrmModule.forRoot({
-      type: 'better-sqlite3',
-      database: 'db.sqlite',
-      entities: [HongmanMood],
-      synchronize: true,
-}),
+    TypeOrmModule.forRoot(
+      process.env.DATABASE_URL
+        ? {
+            type: 'postgres',
+            url: process.env.DATABASE_URL,
+            entities: [HongmanMood],
+            synchronize: true,
+            ssl: { rejectUnauthorized: false },
+          }
+        : {
+            type: 'better-sqlite3',
+            database: 'db.sqlite',
+            entities: [HongmanMood],
+            synchronize: true,
+          }
+    ),
     UsersModule,
     CatsModule,
     HongmanMoodModule,

@@ -28,6 +28,7 @@
     "@nestjs/swagger": "^12.0.1",
     "@nestjs/typeorm": "^12.0.1",
     "better-sqlite3": "^12.11.1",
+    "pg": "^8.23.0",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "typeorm": "^1.1.1"
