@@ -6,6 +6,8 @@ export function setupSwagger(app: INestApplication): void {
     .setTitle('Todo List API')
     .setDescription('Todo를 생성, 조회, 수정, 삭제하는 REST API입니다.')
     .setVersion('1.0')
+    .addBearerAuth()
+    .addTag('auth', '회원가입 및 인증 API')
     .addTag('todos', 'Todo 관리 API')
     .build();
 
