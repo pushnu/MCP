@@ -10,4 +10,42 @@ export class DashboardService {
             errors: 12,
         };
     }
+    getUsers() {
+        return [
+            {
+                id: 1,
+                name: 'Kim',
+                status: 'online',
+            },
+            {
+                id: 2,
+                name: 'Lee',
+                status: 'offline',
+            },
+            {
+                id: 3,
+                name: 'Park',
+                status: 'online',
+            },
+        ];
+    }
+    getEvent() {
+        return [
+            {
+                id: 1,
+                type: 'login',
+                message: 'Kim logged in',
+            },
+            {
+                id: 2,
+                type: 'request',
+                message: 'API request received',
+            },
+            {
+                id: 3,
+                type: 'logout',
+                message: 'Lee logged out',
+            },
+        ];
+    }
 }
