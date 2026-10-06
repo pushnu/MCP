@@ -29,7 +29,7 @@ export class DashboardService {
             },
         ];
     }
-    getEvent() {
+    getEvents() {
         return [
             {
                 id: 1,
