@@ -1,3 +1,4 @@
+import { useMemoryAuth } from './auth-test-helper.js';
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -10,9 +11,11 @@ describe('Auth API', () => {
     password: 'test-password-123',
   };
   beforeEach(async () => {
-    const module = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const module = await useMemoryAuth(
+      Test.createTestingModule({
+        imports: [AppModule],
+      }),
+    ).compile();
     app = module.createNestApplication();
     app.useGlobalPipes(
       new ValidationPipe({

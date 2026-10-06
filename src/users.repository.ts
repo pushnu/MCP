@@ -1,33 +1,41 @@
 import { ConflictException, Injectable } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
+import { DatabaseService } from './database/database.service.js';
 
 export interface UserRecord {
   id: string;
   email: string;
   passwordHash: string;
   salt: string;
-  createdAt: string;
+  createdAt: Date;
 }
-
+const USER_COLUMNS =
+  'id, email, password_hash AS "passwordHash", salt, created_at AS "createdAt"';
 @Injectable()
 export class UsersRepository {
-  private readonly users = new Map<string, UserRecord>();
+  constructor(private readonly db: DatabaseService) {}
 
-  findByEmail(email: string) {
-    return this.users.get(email);
+  async findByEmail(email: string) {
+    return (
+      await this.db.query<UserRecord>(
+        `SELECT ${USER_COLUMNS} FROM app_private.users WHERE email = $1`,
+        [email],
+      )
+    ).rows[0];
   }
 
-  create(email: string, passwordHash: string, salt: string) {
-    if (this.users.has(email))
-      throw new ConflictException('Email already registered');
-    const user = {
-      id: randomUUID(),
-      email,
-      passwordHash,
-      salt,
-      createdAt: new Date().toISOString(),
-    };
-    this.users.set(email, user);
-    return user;
+  async create(email: string, passwordHash: string, salt: string) {
+    try {
+      return (
+        await this.db.query<UserRecord>(
+          `INSERT INTO app_private.users (id, email, password_hash, salt) VALUES ($1,$2,$3,$4) RETURNING ${USER_COLUMNS}`,
+          [randomUUID(), email, passwordHash, salt],
+        )
+      ).rows[0];
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505')
+        throw new ConflictException('Email already registered');
+      throw error;
+    }
   }
 }

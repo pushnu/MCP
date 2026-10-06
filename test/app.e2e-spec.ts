@@ -1,3 +1,4 @@
+import { useMemoryAuth } from './auth-test-helper.js';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
@@ -5,13 +6,15 @@ import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module.js';
 import { setupSwagger } from './../src/swagger.js';
 
-describe('AppController (e2e)', () => {
+describe('Todo and Swagger (e2e)', () => {
   let app: INestApplication<App>;
 
   beforeEach(async () => {
-    const moduleFixture: TestingModule = await Test.createTestingModule({
-      imports: [AppModule],
-    }).compile();
+    const moduleFixture: TestingModule = await useMemoryAuth(
+      Test.createTestingModule({
+        imports: [AppModule],
+      }),
+    ).compile();
 
     app = moduleFixture.createNestApplication();
     app.useGlobalPipes(
@@ -23,13 +26,6 @@ describe('AppController (e2e)', () => {
     );
     setupSwagger(app);
     await app.init();
-  });
-
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
   });
 
   it('serves Swagger UI and an OpenAPI document', async () => {

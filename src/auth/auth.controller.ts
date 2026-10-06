@@ -31,8 +31,8 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: '현재 로그인 사용자 조회' })
   @ApiUnauthorizedResponse({ description: '유효한 토큰 필요' })
-  me(@Headers('authorization') authorization?: string) {
-    return this.auth.authenticate(authorization).user;
+  async me(@Headers('authorization') authorization?: string) {
+    return (await this.auth.authenticate(authorization)).user;
   }
 
   @Post('logout')
@@ -40,6 +40,6 @@ export class AuthController {
   @ApiBearerAuth()
   @ApiOperation({ summary: '로그아웃 (현재 토큰 폐기)' })
   logout(@Headers('authorization') authorization?: string) {
-    this.auth.logout(authorization);
+    return this.auth.logout(authorization);
   }
 }
