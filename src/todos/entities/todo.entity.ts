@@ -7,11 +7,14 @@ export class Todo {
   @ApiProperty({ description: '할 일 제목', example: 'NestJS 공부하기' })
   title: string;
 
+  @ApiProperty({ description: '소유 사용자 ID', format: 'uuid' })
+  userId: string;
+
   @ApiPropertyOptional({
     description: '할 일에 대한 상세 설명',
     example: 'Todo CRUD API와 Swagger 문서 만들기',
   })
-  description?: string;
+  description?: string | null;
 
   @ApiProperty({ description: '할 일 완료 여부', example: false })
   completed: boolean;

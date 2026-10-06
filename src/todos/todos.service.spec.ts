@@ -1,68 +1,35 @@
 import { NotFoundException } from '@nestjs/common';
-import { Test, TestingModule } from '@nestjs/testing';
 import { TodosService } from './todos.service.js';
+import { DatabaseService } from '../database/database.service.js';
 
-describe('TodosService', () => {
-  let service: TodosService;
-
-  beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
-      providers: [TodosService],
-    }).compile();
-
-    service = module.get<TodosService>(TodosService);
-  });
-
-  it('should be defined', () => {
-    expect(service).toBeDefined();
-  });
-
-  it('creates a todo with server-managed fields', () => {
-    const todo = service.create({
-      title: 'NestJS 공부하기',
-      description: 'Todo API 만들기',
-    });
-
-    expect(todo).toMatchObject({
-      id: 1,
-      title: 'NestJS 공부하기',
-      description: 'Todo API 만들기',
-      completed: false,
-    });
-    expect(todo.createdAt).toBeInstanceOf(Date);
-    expect(todo.updatedAt).toBeInstanceOf(Date);
-  });
-
-  it('returns all created todos', () => {
-    service.create({ title: '첫 번째 할 일' });
-    service.create({ title: '두 번째 할 일' });
-
-    expect(service.findAll()).toHaveLength(2);
-  });
-
-  it('updates an existing todo', () => {
-    const created = service.create({ title: '공부하기' });
-    const updated = service.update(created.id, {
-      title: 'NestJS 공부하기',
-      completed: true,
-    });
-
-    expect(updated.title).toBe('NestJS 공부하기');
-    expect(updated.completed).toBe(true);
-  });
-
-  it('removes an existing todo', () => {
-    const created = service.create({ title: '삭제할 일' });
-
-    expect(service.remove(created.id)).toEqual(created);
-    expect(service.findAll()).toHaveLength(0);
-  });
-
-  it('throws NotFoundException for an unknown todo', () => {
-    expect(() => service.findOne(999)).toThrow(NotFoundException);
-    expect(() => service.update(999, { completed: true })).toThrow(
+describe('Todo database ownership', () => {
+  const query = vi.fn();
+  const service = new TodosService({ query } as unknown as DatabaseService);
+  beforeEach(() => query.mockReset());
+  it('scopes reads, updates and deletes to both owner and id', async () => {
+    query.mockResolvedValue({ rows: [] });
+    await expect(service.findOne('owner-id', 12)).rejects.toThrow(
       NotFoundException,
     );
-    expect(() => service.remove(999)).toThrow(NotFoundException);
+    await expect(
+      service.update('owner-id', 12, { completed: true }),
+    ).rejects.toThrow(NotFoundException);
+    await expect(service.remove('owner-id', 12)).rejects.toThrow(
+      NotFoundException,
+    );
+    for (const [sql, values] of query.mock.calls) {
+      expect(sql).toContain('WHERE user_id = $1 AND id = $2');
+      expect(values.slice(0, 2)).toEqual(['owner-id', 12]);
+    }
+  });
+  it('uses parameterized values for creation and owner-filtered listing', async () => {
+    query.mockResolvedValue({ rows: [{ id: 1 }] });
+    const title = "don't interpolate this";
+    await service.create('owner-id', { title });
+    expect(query.mock.calls[0][0]).not.toContain(title);
+    expect(query.mock.calls[0][1]).toEqual(['owner-id', title, null]);
+    await service.findAll('owner-id');
+    expect(query.mock.calls[1][0]).toContain('WHERE user_id = $1');
+    expect(query.mock.calls[1][1]).toEqual(['owner-id']);
   });
 });

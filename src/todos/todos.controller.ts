@@ -1,5 +1,8 @@
+import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard.js';
 import {
   Body,
+  Req,
+  UseGuards,
   Controller,
   Delete,
   Get,
@@ -15,6 +18,8 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 import { TodosService } from './todos.service.js';
 import { CreateTodoDto } from './dto/create-todo.dto.js';
@@ -22,6 +27,9 @@ import { UpdateTodoDto } from './dto/update-todo.dto.js';
 import { Todo } from './entities/todo.entity.js';
 
 @ApiTags('todos')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({ description: '로그인 필요' })
+@UseGuards(AuthGuard)
 @Controller('todos')
 export class TodosController {
   constructor(private readonly todosService: TodosService) {}
@@ -30,15 +38,18 @@ export class TodosController {
   @ApiOperation({ summary: 'Todo 생성' })
   @ApiCreatedResponse({ description: 'Todo 생성 완료', type: Todo })
   @ApiBadRequestResponse({ description: '요청 데이터 검증 실패' })
-  create(@Body() createTodoDto: CreateTodoDto) {
-    return this.todosService.create(createTodoDto);
+  create(
+    @Req() request: AuthenticatedRequest,
+    @Body() createTodoDto: CreateTodoDto,
+  ) {
+    return this.todosService.create(request.user.id, createTodoDto);
   }
 
   @Get()
-  @ApiOperation({ summary: '전체 Todo 조회' })
+  @ApiOperation({ summary: '내 Todo 목록 조회' })
   @ApiOkResponse({ description: 'Todo 목록', type: Todo, isArray: true })
-  findAll() {
-    return this.todosService.findAll();
+  findAll(@Req() request: AuthenticatedRequest) {
+    return this.todosService.findAll(request.user.id);
   }
 
   @Get(':id')
@@ -46,8 +57,11 @@ export class TodosController {
   @ApiOkResponse({ description: '조회된 Todo', type: Todo })
   @ApiBadRequestResponse({ description: 'ID가 정수가 아님' })
   @ApiNotFoundResponse({ description: 'Todo를 찾을 수 없음' })
-  findOne(@Param('id', ParseIntPipe) id: number) {
-    return this.todosService.findOne(id);
+  findOne(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.todosService.findOne(request.user.id, id);
   }
 
   @Patch(':id')
@@ -56,10 +70,11 @@ export class TodosController {
   @ApiBadRequestResponse({ description: 'ID 또는 요청 데이터 검증 실패' })
   @ApiNotFoundResponse({ description: 'Todo를 찾을 수 없음' })
   update(
+    @Req() request: AuthenticatedRequest,
     @Param('id', ParseIntPipe) id: number,
     @Body() updateTodoDto: UpdateTodoDto,
   ) {
-    return this.todosService.update(id, updateTodoDto);
+    return this.todosService.update(request.user.id, id, updateTodoDto);
   }
 
   @Delete(':id')
@@ -67,7 +82,10 @@ export class TodosController {
   @ApiOkResponse({ description: '삭제된 Todo', type: Todo })
   @ApiBadRequestResponse({ description: 'ID가 정수가 아님' })
   @ApiNotFoundResponse({ description: 'Todo를 찾을 수 없음' })
-  remove(@Param('id', ParseIntPipe) id: number) {
-    return this.todosService.remove(id);
+  remove(
+    @Req() request: AuthenticatedRequest,
+    @Param('id', ParseIntPipe) id: number,
+  ) {
+    return this.todosService.remove(request.user.id, id);
   }
 }
