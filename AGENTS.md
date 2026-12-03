@@ -48,9 +48,9 @@ RObY(로비) 로컬 백엔드 저장소다. AI 작업자는 이 파일을 가장
 
 1. `git switch master && git pull` 후 `git switch -c feat/<기능ID 소문자>` (예: `feat/g-03`)
 2. `tasks/<ID>.md`와 `docs/api/<ID>.md`를 읽는다. "먼저 끝낼 것"이 master에 없으면 멈추고 알린다.
-3. 계획의 "시험"을 먼저 쓰고 실패를 확인한 뒤 커밋한다. `Test: <ID> 시험 추가`
+3. 계획의 "시험"을 먼저 쓰고 실패를 확인한 뒤 커밋한다. `Test: <ID> 시험 추가`. 아직 경로가 없어 401·400 시험도 404로 실패하는 것은 정상이다.
 4. 구현하고 `npm run check`가 통과하면 커밋한다. `Feat: <ID> <기능 이름> 구현`
-5. `tasks/README.md`에서 그 기능의 상태를 `완료`로 바꾸고 PR을 올린다. PR 템플릿을 채운다.
+5. `tasks/README.md`에서 그 기능의 상태를 `완료`로 바꿔 커밋하고 PR을 올린다. PR 템플릿을 채운다. (`완료`는 "master에 합쳐짐"이라는 뜻이라, PR에서 미리 바꿔 두면 합쳐질 때 맞아진다.)
 6. 끝나면 보고한다: 바꾼 파일, `npm run check` 결과, 계획과 다르게 한 점, 확인하지 못한 점. 실행하지 못한 검사는 통과로 적지 않는다.
 
 ## 코드 규칙 (Nest·DB)
@@ -59,7 +59,10 @@ RObY(로비) 로컬 백엔드 저장소다. AI 작업자는 이 파일을 가장
 - 생성자 주입은 항상 `@Inject(클래스)`를 쓴다. Vitest 변환기가 타입 메타데이터를 내지 않는다.
 - Controller는 경로·DTO·상태 코드만, Service는 업무 규칙과 트랜잭션, Repository는 SQL과 암호화 변환을 맡는다. SQL 값은 항상 `?` 바인딩.
 - 다른 모듈의 Repository를 직접 쓰지 않고 그 모듈의 Service를 부른다. 서로 부르는 고리는 `AfterCommit`으로 끊는다.
-- 새 모듈은 `src/app.module.ts`의 imports에 한 줄만 더한다. 그 파일의 다른 부분은 고치지 않는다.
+  - 예외: 그 모듈이 아직 없고 **읽기만** 하면 자기 Repository에서 SQL로 읽어도 된다. 그 메서드 주석에 "OOModule이 생기면 Service 호출로 바꾼다"를 남긴다.
+- `tasks`의 "만들거나 고칠 파일"은 최소 목록이다. `*.module.ts`, `*.repository.ts`, `dto/` 파일은 필요하면 더 만든다.
+- 새 모듈은 `src/app.module.ts`에 import 문 한 줄과 imports 배열 한 줄만 더한다. 그 파일의 다른 부분은 고치지 않는다.
+- 쿼리가 없는 GET도 빈 Query DTO(`@Query() _query: 빈클래스`)를 받아, 정의되지 않은 쿼리를 400으로 막는다. A-01이 예시다.
 - `Db.tx` 안에서는 `await`, 네트워크, 파일 입출력을 하지 않는다.
 - 시각은 `Clock.now()`(초 단위 UTC)만 쓴다. `Date.now()`를 직접 쓰지 않는다.
 - 오류는 `new ApiError(상태, "코드", "한국어 메시지")`. 코드는 명세의 Status 표를 따른다.
