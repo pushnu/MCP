@@ -1,0 +1,27 @@
+# 의존성·빌드
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+
+# 비밀값·로컬 설정
+.env
+.env.*
+!.env.example
+
+# 개발용 DB와 보관함 (개인정보가 들어갈 수 있음)
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+data/
+tmp/
+
+# 편집기·OS
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+*.log
