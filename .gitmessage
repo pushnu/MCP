@@ -1,0 +1,5 @@
+# 유형: 제목 (50자 이내, 마침표 없음)
+# 유형: Feat Fix Docs Style Refactor Test Chore Design Comment Rename Remove !HOTFIX !BREAKING CHANGE
+# 예: Feat: G-03 일정 후보 목록 조회 구현
+
+# 본문: 무엇을, 왜 바꿨는지 (여러 개면 "- "로)
