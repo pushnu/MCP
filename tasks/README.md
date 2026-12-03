@@ -29,7 +29,7 @@
 
 | ID | 기능 | 요청 | 모듈 | 단계 | 먼저 끝낼 것 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
-| [A-01](A-01.md) | 앱 상태 조회 | `GET /api/system/status` | SystemModule | 1단계 | 기반 작업 | 대기 |
+| [A-01](A-01.md) | 앱 상태 조회 | `GET /api/system/status` | SystemModule | 1단계 | 기반 작업 | 완료 |
 | [A-02](A-02.md) | 보관함 최초 설정 | `POST /api/vault/setup` | VaultModule | 1단계 | [A-01 앱 상태 조회](A-01.md) | 대기 |
 | [A-03](A-03.md) | 보관함 잠금 해제 | `POST /api/vault/unlock` | VaultModule | 1단계 | [A-02 보관함 최초 설정](A-02.md) | 대기 |
 | [A-04](A-04.md) | 보관함 잠금 | `POST /api/vault/lock` | VaultModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 대기 |
