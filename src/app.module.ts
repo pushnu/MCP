@@ -5,6 +5,7 @@ import { AuditModule } from "./audit/audit.module.js";
 import { AppSessionGuard, VaultUnlockedGuard } from "./common/access.js";
 import { CoreModule, type CoreOptions } from "./core/core.module.js";
 import { NotificationModule } from "./notification/notification.module.js";
+import { SystemModule } from "./system/system.module.js";
 
 @Module({})
 export class AppModule {
@@ -17,6 +18,7 @@ export class AppModule {
         ApprovalModule,
         NotificationModule,
         // 기능 모듈은 이 아래에 한 줄씩 더한다.
+        SystemModule,
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.
