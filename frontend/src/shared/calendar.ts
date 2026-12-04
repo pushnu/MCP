@@ -60,6 +60,7 @@ export interface CalendarApi {
     CalendarResult<{
       events: CalendarEvent[];
       candidates: ImportedCalendarCandidate[];
+      unavailable?: ("events" | "candidates")[];
     }>
   >;
   importGoogle: (range: CalendarRange) => Promise<CalendarResult<CalendarImport>>;

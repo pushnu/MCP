@@ -111,7 +111,7 @@ export function ActivityLog({
           </div>
         </div>
         {filter !== "all" && filtered.length === 0 ? (
-          <p className="workspace-description">해당하는 처리 기록이 없어요.</p>
+          <p className="workspace-description">이번 앱 실행에 해당하는 처리 기록이 없어요.</p>
         ) : (
           <ActivityRows entries={filtered.slice(pageStart, pageStart + entriesPerPage)} />
         )}

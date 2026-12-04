@@ -224,12 +224,11 @@ function App(): React.JSX.Element {
         record("일정 후보 저장", "직접 작성한 일정을 검토할 후보로 저장했어요.");
         return "server";
       }
-      if (response.code !== "BACKEND_NOT_CONFIGURED") {
+      if (response.code !== "BACKEND_NOT_CONFIGURED" && response.code !== "NOT_FOUND") {
         const messages: Record<string, string> = {
           VAULT_LOCKED: "보관함 잠금을 해제한 뒤 다시 저장해 주세요.",
           CALLER_NOT_ALLOWED: "RObY 앱 화면에서 후보를 저장해 주세요.",
           VALIDATION_ERROR: "입력한 날짜와 시간을 확인해 주세요.",
-          NOT_FOUND: "팀 백엔드에서 일정 후보 직접 저장 기능을 아직 사용할 수 없어요.",
           BACKEND_UNAVAILABLE: "팀 백엔드 연결을 확인한 뒤 다시 저장해 주세요."
         };
         throw new Error(messages[response.code] ?? "후보를 저장하지 못했어요. 다시 시도해 주세요.");
@@ -252,7 +251,7 @@ function App(): React.JSX.Element {
 
   function removeCandidate(source: ReviewSource): void {
     setCandidates((previous) => previous.filter((candidate) => candidate.id !== source.id));
-    record("일정 후보 삭제", source.schedule?.title ?? source.subject);
+    record("일정 후보 삭제", "이번 실행의 초안에서 삭제했어요.");
   }
 
   async function runGoogle(service: GoogleService, action: () => Promise<void>): Promise<void> {

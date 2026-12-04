@@ -139,7 +139,7 @@ export function registerCalendar(window: BrowserWindow, rendererUrl: string): vo
     });
   };
   listen("calendar:list", readRange, async ({ start, end }) => {
-    const [events, candidates] = await Promise.all([
+    const [events, candidates] = await Promise.allSettled([
       listAll<CalendarEvent>(
         "/api/calendar/events",
         new URLSearchParams({ start, end, limit: "100" })
@@ -149,9 +149,24 @@ export function registerCalendar(window: BrowserWindow, rendererUrl: string): vo
         new URLSearchParams({ status: "PENDING_REVIEW", limit: "100" })
       )
     ]);
+    const unavailable: ("events" | "candidates")[] = [];
+    for (const [route, result] of [
+      ["events", events],
+      ["candidates", candidates]
+    ] as const) {
+      if (result.status === "fulfilled") continue;
+      if (!(result.reason instanceof Error) || result.reason.message !== "NOT_FOUND") {
+        throw result.reason;
+      }
+      unavailable.push(route);
+    }
     return {
-      events,
-      candidates: candidates.filter((item) => candidateInRange(item, { start, end }))
+      events: events.status === "fulfilled" ? events.value : [],
+      candidates:
+        candidates.status === "fulfilled"
+          ? candidates.value.filter((item) => candidateInRange(item, { start, end }))
+          : [],
+      unavailable
     };
   });
   listen("calendar:import-google", readRange, ({ start, end }) =>

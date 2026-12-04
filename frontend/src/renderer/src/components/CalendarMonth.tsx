@@ -25,6 +25,7 @@ const errors: Record<string, string> = {
   BACKEND_UNAVAILABLE:
     "팀 백엔드를 연결하면 저장된 일정과 Google Calendar 일정을 불러올 수 있어요.",
   VAULT_LOCKED: "보관함을 잠금 해제한 뒤 일정을 불러와 주세요.",
+  NOT_FOUND: "현재 로컬 서버에서는 Google 일정 가져오기를 사용할 수 없어요.",
   GOOGLE_NOT_CONNECTED: "팀 백엔드에서 Google Calendar 계정을 연결해 주세요.",
   GOOGLE_AUTH_EXPIRED: "Google Calendar 계정을 다시 연결해 주세요.",
   GOOGLE_SCOPE_NOT_GRANTED: "Google Calendar 읽기 권한을 허용해 주세요.",
@@ -108,6 +109,7 @@ export default function CalendarMonth({
     key: string;
     events: CalendarEvent[];
     candidates: ImportedCalendarCandidate[];
+    unavailable?: ("events" | "candidates")[];
     error?: string;
   }>();
   const [importing, setImporting] = useState(false);
@@ -120,6 +122,8 @@ export default function CalendarMonth({
   }>();
   const current = loaded?.key === rangeKey ? loaded : undefined;
   const { events, candidates } = current ?? empty;
+  const unavailable = current?.unavailable ?? [];
+  const missing = unavailable.map((entry) => (entry === "events" ? "등록 일정" : "일정 후보"));
   const today = new Date();
 
   useEffect(() => {
@@ -250,6 +254,11 @@ export default function CalendarMonth({
             </button>
           )}
         </div>
+      )}
+      {missing.length > 0 && (
+        <p className="workspace-description" role="status">
+          현재 로컬 서버에서는 {missing.join("·")} 조회를 사용할 수 없어요.
+        </p>
       )}
       {message && (
         <p className="workspace-description" role={messageType}>

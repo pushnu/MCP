@@ -76,9 +76,10 @@ export default function Settings({
         <BackendStatusCard result={backendStatus.result} onRetry={backendStatus.retry} />
       )}
       <section className="settings-card" aria-labelledby="connection-title">
-        <h2 id="connection-title">Google 계정 연결</h2>
+        <h2 id="connection-title">PC 앱 Google 계정 연결</h2>
         <p className="settings-description">
-          연결을 누르고 OAuth JSON을 선택하면 Google 로그인 화면이 열려요.
+          처음 연결할 때 OAuth JSON을 고르면 Google 로그인 화면이 열려요. 달력으로 일정 가져오기는
+          로컬 서버의 Google 연결을 사용해요.
         </p>
         {services.map(({ id, name, description }) => {
           const connection = status?.[id];
