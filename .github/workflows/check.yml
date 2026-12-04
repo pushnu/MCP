@@ -14,5 +14,21 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - run: npm ci
-      - run: npm run check
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
+      - name: Install backend
+        run: npm ci
+      - name: Check backend
+        run: npm run check
+      - name: Build backend for integration check
+        run: npm run build
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+      - name: Check frontend
+        working-directory: frontend
+        run: npm run check
+      - name: Check frontend transport against the NestJS app
+        working-directory: frontend
+        run: node scripts/check-backend.mjs

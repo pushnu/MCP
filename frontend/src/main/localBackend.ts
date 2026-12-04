@@ -3,7 +3,6 @@ import { randomBytes } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { dirname, isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
-import { app } from "electron";
 interface Connection {
   port: number;
   token: string;
@@ -18,9 +17,8 @@ async function start(): Promise<Connection> {
   if (!isAbsolute(entry)) throw new Error("BACKEND_UNAVAILABLE");
   if (!(await stat(entry).catch(() => null))?.isFile()) throw new Error("BACKEND_UNAVAILABLE");
   const token = randomBytes(32).toString("hex");
-  const subprocess = spawn(process.execPath, [entry], {
+  const subprocess = spawn("node", [entry], {
     cwd: dirname(entry),
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
     windowsHide: true,
     stdio: ["pipe", "pipe", "pipe"]
   });
@@ -90,12 +88,23 @@ export async function backendRequest<T>(path: string, body?: object): Promise<T>
     redirect: "error",
     signal: AbortSignal.timeout(body ? 90000 : 10000)
   });
-  const payload = (await response.json()) as { error?: { code?: string } };
-  if (!response.ok)
-    throw new Error(
-      payload.error?.code ?? (response.status === 404 ? "NOT_FOUND" : "BACKEND_REQUEST_FAILED")
-    );
-  return payload as T;
+  if (response.ok) return (await response.json()) as T;
+  const payload = (await response.json().catch(() => null)) as { error?: { code?: string } } | null;
+  throw new Error(
+    payload?.error?.code ?? (response.status === 404 ? "NOT_FOUND" : "BACKEND_REQUEST_FAILED")
+  );
 }
 
-app.on("before-quit", () => processHandle?.stdin.end());
+export async function stopBackend(): Promise<void> {
+  const child = processHandle;
+  if (!child) return;
+
+  await new Promise<void>((resolve) => {
+    const deadline = setTimeout(() => child.kill(), 3000);
+    child.once("close", () => {
+      clearTimeout(deadline);
+      resolve();
+    });
+    child.stdin.end();
+  });
+}

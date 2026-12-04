@@ -5,6 +5,7 @@ import { registerGoogle } from "./gmail";
 import { registerDocuments } from "./documents";
 import { registerCalendar } from "./calendar";
 import { registerSystem } from "./system";
+import { stopBackend } from "./localBackend";
 import { electronApp, optimizer, is } from "@electron-toolkit/utils";
 import icon from "../../resources/icon.png?asset";
 
@@ -78,6 +79,10 @@ app.whenReady().then(() => {
 // Quit when all windows are closed, except on macOS. There, it's common
 // for applications and their menu bar to stay active until the user quits
 // explicitly with Cmd + Q.
+app.on("before-quit", () => {
+  void stopBackend();
+});
+
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") {
     app.quit();
