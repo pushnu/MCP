@@ -21,7 +21,11 @@ RObY 백엔드 준비됨
   토큰:  3f9c…
 ```
 
-아직 구현된 기능 API는 없다. 어떤 API가 준비됐는지는 [tasks/README.md](tasks/README.md)의 상태 칸을 본다.
+현재 마스터에 구현된 기능 API는 앱 상태 조회(A-01)입니다. 나머지 API의 진행 상태는 [작업 목록](tasks/README.md)에서 확인할 수 있습니다.
+
+## 프론트엔드
+
+`frontend/`에 React와 Electron 앱이 있습니다. 처음 실행하는 방법, 화면별 확인 방법, 서버 연동에 필요한 API는 [프론트엔드 README](frontend/README.md)에 있습니다. GitHub Actions는 저장소 루트에서 백엔드를, `frontend/`에서 프론트를 검사한 뒤 A-01을 실제 로컬 서버에 호출합니다.
 
 ## 폴더
 
