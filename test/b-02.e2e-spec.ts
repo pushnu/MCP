@@ -210,11 +210,12 @@ describe("B-02 개인정보 항목 일괄 저장", () => {
     expect([a!.key, a!.result, b!.key, b!.result]).toEqual(["CUSTOM", "CREATED", "CUSTOM", "CREATED"]);
 
     const items = (await list()).items;
-    expect(items.map((i) => [i.label, i.value]).sort()).toEqual(
-      [
-        ["봉사 시간", "120시간"],
-        ["어학 점수", "토익 900"],
-      ].sort(),
+    expect(items).toHaveLength(2);
+    expect(items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "어학 점수", value: "토익 900" }),
+        expect.objectContaining({ label: "봉사 시간", value: "120시간" }),
+      ]),
     );
 
     t.db.conn.pragma("wal_checkpoint(TRUNCATE)");
