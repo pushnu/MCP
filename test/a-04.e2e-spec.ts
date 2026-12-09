@@ -77,7 +77,7 @@ describe("A-04 보관함 잠금", () => {
     expect((await lock()).status).toBe(200);
 
     const apis = lockedApis();
-    expect(apis).toHaveLength(35);
+    expect(apis).toHaveLength(39);
     expect((await http().get("/api/test/a-04/probe").set(AUTH)).status).toBe(423);
     for (const api of apis) {
       const url = api.url.replace(/\{[^}]+\}/g, "X_1");
