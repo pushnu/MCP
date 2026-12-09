@@ -46,7 +46,7 @@
 | [C-03](C-03.md) | 외부 AI 전송 내용 미리보기 | `POST /api/sources/{sourceId}/analysis-preview` | AnalysisModule | 1단계 | [C-02 출처 상세 조회](C-02.md) | 완료 |
 | [C-04](C-04.md) | 요청 분석 실행 | `POST /api/analyses` | AnalysisModule | 1단계 | [C-03 외부 AI 전송 내용 미리보기](C-03.md) | 완료 |
 | [C-05](C-05.md) | 분석 결과 조회 | `GET /api/analyses/{analysisId}` | AnalysisModule | 1단계 | [C-04 요청 분석 실행](C-04.md) | 완료 |
-| [D-01](D-01.md) | 서류 양식 목록 조회 | `GET /api/templates` | DocumentModule | 1단계 | 기반 작업 | 대기 |
+| [D-01](D-01.md) | 서류 양식 목록 조회 | `GET /api/templates` | DocumentModule | 1단계 | 기반 작업 | 완료 |
 | [D-02](D-02.md) | 준비 상태 확인 (누락 안내) | `POST /api/analyses/{analysisId}/preparation` | DocumentModule | 1단계 | [B-01 개인정보 항목 조회](B-01.md), [B-05 보관 문서 목록 조회](B-05.md), [C-05 분석 결과 조회](C-05.md), [D-01 서류 양식 목록 조회](D-01.md), [I-01 알림 목록 조회](I-01.md) | 대기 |
 | [D-03](D-03.md) | 서류 초안 생성 | `POST /api/drafts` | DocumentModule | 1단계 | [D-01 서류 양식 목록 조회](D-01.md), [E-03 승인·거절 결정](E-03.md) | 대기 |
 | [D-04](D-04.md) | 초안 조회 | `GET /api/drafts/{draftId}` | DocumentModule | 1단계 | [D-02 준비 상태 확인 (누락 안내)](D-02.md), [D-03 서류 초안 생성](D-03.md) | 대기 |

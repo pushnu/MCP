@@ -37,13 +37,20 @@ export interface TestApp {
  * 임시 폴더의 파일 DB에 001·002를 실행하고 main.ts와 같은 configureApp을 쓴다.
  * controllers: 이 시험에서만 쓰는 Controller (공통 동작 시험용)
  * imports: 이 시험에서만 더하는 모듈 (가짜 AI 제공자처럼 전역으로 내보내는 것)
+ * overrides: 이 시험에서만 바꿀 provider 값 (양식 파일 폴더처럼)
+ * seed: 마이그레이션 뒤, 앱 시작(init) 전에 DB에 넣을 자료 (시작 검사 시험용)
  */
 export async function createTestApp(
-  options: { controllers?: Type[]; imports?: (Type | DynamicModule)[] } = {},
+  options: {
+    controllers?: Type[];
+    imports?: (Type | DynamicModule)[];
+    overrides?: [token: string | symbol | Type, value: unknown][];
+    seed?: (db: Db) => void;
+  } = {},
 ): Promise<TestApp> {
   const dir = mkdtempSync(join(tmpdir(), "roby-test-"));
   const clock = new FixedClock();
-  const moduleRef = await Test.createTestingModule({
+  const builder = Test.createTestingModule({
     imports: [
       AppModule.forRoot({ dbPath: join(dir, "test.db"), sessionToken: TEST_TOKEN }),
       ...(options.imports ?? []),
@@ -51,14 +58,23 @@ export async function createTestApp(
     controllers: options.controllers ?? [],
   })
     .overrideProvider(Clock)
-    .useValue(clock)
-    .compile();
+    .useValue(clock);
+  for (const [token, value] of options.overrides ?? []) builder.overrideProvider(token).useValue(value);
+  const moduleRef = await builder.compile();
 
   const app = moduleRef.createNestApplication({ logger: false });
   configureApp(app);
   const db = app.get(Db);
-  prepareDatabase(db, clock.now());
-  await app.init();
+  try {
+    prepareDatabase(db, clock.now());
+    options.seed?.(db);
+    await app.init();
+  } catch (error) {
+    // 시작에 실패해도 임시 폴더를 남기지 않는다.
+    await app.close().catch(() => undefined);
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
   const keys = app.get(KeyStore);
 
   return {
