@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { messageOf } from "../api/client";
-import { addDocuments, exportDocument, listDocuments, trashDocument } from "../api/endpoints";
+import { addDocuments, addDocumentVersion, exportDocument, listDocuments, trashDocument } from "../api/endpoints";
 import type { DocumentItem } from "../api/types";
 import { useApp } from "../app-state";
 import { Button } from "../components/Button";
 import { DocumentPreview } from "../components/DocumentPreview";
 import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/PageHeader";
+import { ProfileCard } from "../components/ProfileCard";
 import { formatSize, formatStamp } from "../lib/time";
 
 /** 보관 문서(B-05). 여러 쪽이면 끝까지 읽는다. inTrash면 휴지통에 있는 것만. */
@@ -22,7 +23,10 @@ export async function loadAllDocuments(inTrash = false): Promise<DocumentItem[]>
   return out;
 }
 
-/** Figma "내 자료 · 보관한 파일": 목록(B-05) · 파일 추가(B-04) · 미리보기·내보내기(B-09) · 휴지통으로 옮기기(B-10). */
+/**
+ * Figma "내 자료 · 보관한 파일": 목록(B-05) · 파일 추가(B-04) · 미리보기·내보내기(B-09) · 휴지통으로 옮기기(B-10).
+ * Figma에 없는 새 버전(B-07)과 개인정보 항목(B-01~B-03)은 같은 모양으로 더했다.
+ */
 export function FilesScreen() {
   const { go } = useApp();
   const [docs, setDocs] = useState<DocumentItem[] | null>(null);
@@ -74,6 +78,19 @@ export function FilesScreen() {
     }
   }
 
+  async function newVersion(doc: DocumentItem) {
+    setError(null);
+    setInfo(null);
+    try {
+      const r = await addDocumentVersion(doc.documentId, doc.currentVersion);
+      if (r === null) return;
+      setInfo(`${doc.fileName}을(를) 버전 ${r.version}(으)로 바꿨어요. 이전 버전은 이력으로 남아요.`);
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+
   async function exportFile(doc: DocumentItem) {
     setError(null);
     setInfo(null);
@@ -114,17 +131,20 @@ export function FilesScreen() {
                 </button>
                 <p className="row-sub">
                   {formatSize(d.sizeBytes)} · {formatStamp(d.updatedAt)}
+                  {d.currentVersion > 1 && ` · 버전 ${d.currentVersion}`}
                 </p>
               </div>
               <div className="actions">
                 <Button onClick={() => setPreviewing(d)}>미리보기</Button>
                 <Button onClick={() => void exportFile(d)}>내보내기</Button>
+                <Button onClick={() => void newVersion(d)}>새 버전</Button>
                 <Button onClick={() => void moveToTrash(d)}>휴지통으로 옮기기</Button>
               </div>
             </div>
           </div>
         ))}
       </section>
+      <ProfileCard />
       {previewing !== null && (
         <DocumentPreview doc={previewing} onClose={() => setPreviewing(null)} onExport={(d) => void exportFile(d)} />
       )}

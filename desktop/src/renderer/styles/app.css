@@ -624,6 +624,10 @@ h3 {
   gap: 8px;
 }
 
+.inline-fields > .field {
+  flex: 1 1 0;
+}
+
 .inline-fields.tight {
   gap: 7px;
 }

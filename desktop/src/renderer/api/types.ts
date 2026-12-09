@@ -313,3 +313,48 @@ export interface AuditLogList {
   items: AuditLogItem[];
   nextCursor: string | null;
 }
+
+// B-01~B-03 개인정보 항목
+
+export interface ProfileField {
+  fieldId: string;
+  key: string;
+  label: string;
+  category: string;
+  value: string;
+  masked: boolean;
+  sourceDocumentId: string | null;
+  validUntil: string | null;
+  revision: number;
+  confirmedAt: string;
+  updatedAt: string;
+}
+
+export interface ProfileList {
+  items: ProfileField[];
+  profileRevision: number;
+}
+
+export interface SaveFieldItem {
+  fieldId: string | null;
+  key: string;
+  label: string | null;
+  category: string;
+  value: string;
+  validUntil: string | null;
+  revision: number | null;
+}
+
+export interface SaveFieldsResponse {
+  items: { fieldId: string; key: string; revision: number; result: "CREATED" | "UPDATED" | "UNCHANGED" }[];
+  profileRevision: number;
+  invalidatedApprovals: string[];
+}
+
+export interface AddVersionResponse {
+  documentId: string;
+  version: number;
+  previousVersion: number;
+  invalidatedApprovals: string[];
+  affectedAnalyses: string[];
+}

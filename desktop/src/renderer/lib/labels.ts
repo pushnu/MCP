@@ -49,3 +49,38 @@ export function verdictLabel(verdict: string): string {
       return verdict;
   }
 }
+
+/** B-01 개인정보 키. 표시 순서도 이 순서다. CUSTOM은 사용자가 이름을 쓴다. */
+export const PROFILE_KEYS = [
+  { key: "NAME", label: "이름", category: "BASIC" },
+  { key: "BIRTH_DATE", label: "생년월일", category: "BASIC" },
+  { key: "PHONE", label: "연락처", category: "CONTACT" },
+  { key: "EMAIL", label: "이메일", category: "CONTACT" },
+  { key: "ADDRESS", label: "주소", category: "CONTACT" },
+  { key: "SCHOOL", label: "학교", category: "EDUCATION" },
+  { key: "STUDENT_ID", label: "학번", category: "EDUCATION" },
+  { key: "MAJOR", label: "전공", category: "EDUCATION" },
+  { key: "BANK_ACCOUNT", label: "계좌번호", category: "FINANCE" },
+  { key: "CUSTOM", label: "직접 입력", category: "ETC" },
+] as const;
+
+export type ProfileKey = (typeof PROFILE_KEYS)[number]["key"];
+
+export const PROFILE_CATEGORIES = [
+  { category: "BASIC", label: "기본" },
+  { category: "CONTACT", label: "연락처" },
+  { category: "EDUCATION", label: "학력" },
+  { category: "CAREER", label: "경력" },
+  { category: "FINANCE", label: "금융" },
+  { category: "ETC", label: "기타" },
+] as const;
+
+export type ProfileCategory = (typeof PROFILE_CATEGORIES)[number]["category"];
+
+export function categoryLabel(category: string): string {
+  return PROFILE_CATEGORIES.find((c) => c.category === category)?.label ?? category;
+}
+
+export function profileKeyOf(key: string) {
+  return PROFILE_KEYS.find((k) => k.key === key);
+}

@@ -11,7 +11,7 @@ import {
   type FileResult,
   type RunningBackend,
 } from "./backend";
-import { buildDocumentForm, DOCUMENT_EXTENSIONS, MAX_FILES } from "./documents";
+import { buildDocumentForm, buildSingleFileForm, DOCUMENT_EXTENSIONS, MAX_FILES, type PickedFile } from "./documents";
 import { safeFileName } from "./file-names";
 import { backendLaunch } from "./launch";
 import { isGoogleAuthUrl, parseApiRequest, RequestRejected } from "./request-guard";
@@ -29,6 +29,29 @@ function fromOurPage(event: IpcMainInvokeEvent): boolean {
 
 function rejected(message: string): ApiResult {
   return { ok: false, status: 400, body: { error: { code: "REQUEST_REJECTED", message } } };
+}
+
+const ID = /^[A-Za-z0-9_-]{1,64}$/;
+const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
+const isPositiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
+
+/** 파일 하나를 고르게 하고 읽는다. 취소하면 null */
+async function pickOne(
+  event: IpcMainInvokeEvent,
+  title: string,
+  filterName: string,
+  extensions: string[],
+): Promise<PickedFile | null> {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const options = {
+    title,
+    properties: ["openFile"] as "openFile"[],
+    filters: [{ name: filterName, extensions }],
+  };
+  const picked = win ? await dialog.showOpenDialog(win, options) : await dialog.showOpenDialog(options);
+  const path = picked.filePaths[0];
+  if (picked.canceled || path === undefined) return null;
+  return { path, content: await readFile(path) };
 }
 
 /** B-09 요청. ID 형식이 아니면 null */
@@ -79,6 +102,24 @@ function registerIpc(): void {
       return rejected(e instanceof Error ? e.message : "파일을 읽지 못했습니다.");
     }
   });
+
+  // B-07 새 버전: 파일 하나를 고르게 하고 currentVersion과 함께 올린다.
+  ipcMain.handle(
+    "roby:add-document-version",
+    async (event, documentId: unknown, currentVersion: unknown): Promise<ApiResult | { canceled: true }> => {
+      if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+      if (!isId(documentId) || !isPositiveInt(currentVersion)) return rejected("요청 형식이 아닙니다.");
+      try {
+        const file = await pickOne(event, "새 버전으로 올릴 파일", "문서·이미지", DOCUMENT_EXTENSIONS);
+        if (file === null) return { canceled: true };
+        if (backend === null) return unavailable();
+        const form = buildSingleFileForm(file, DOCUMENT_EXTENSIONS, { currentVersion: String(currentVersion) });
+        return await uploadToBackend(backend, `/vault/documents/${documentId}/versions`, form);
+      } catch (e) {
+        return rejected(e instanceof Error ? e.message : "파일을 읽지 못했습니다.");
+      }
+    },
+  );
 
   ipcMain.handle("roby:open-google-auth", async (event, url: unknown): Promise<boolean> => {
     if (!fromOurPage(event) || !isGoogleAuthUrl(url)) return false;
