@@ -20,7 +20,8 @@
     "package:prepare": "npm run build && node scripts/stage-backend.mjs",
     "package:win": "npm run build && node scripts/stage-backend.mjs --platform win32 --arch x64 && electron-builder --win",
     "package:linux": "npm run build && node scripts/stage-backend.mjs --platform linux --arch x64 && electron-builder --linux",
-    "smoke:package": "node scripts/smoke-backend.mjs"
+    "smoke:package": "node scripts/smoke-backend.mjs",
+    "smoke:window": "node scripts/smoke-window.mjs"
   },
   "devDependencies": {
     "@fontsource/inter": "^5.3.1",
@@ -39,6 +40,7 @@
     "jsdom": "^31.0.1",
     "oxlint": "^1.97.0",
     "pdfjs-dist": "^6.5.438",
+    "playwright-core": "^1.65.2",
     "prettier": "^3.10.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
