@@ -94,7 +94,7 @@ describe("D-02 준비 상태 확인 (누락 안내)", () => {
       sourceDocumentId: null,
       revision: null,
     }));
-    const res = await http().post("/api/profile/fields").set(AUTH).send({ items });
+    const res = await http().put("/api/profile/fields").set(AUTH).send({ items });
     expect(res.status).toBe(200);
   }
 
@@ -303,8 +303,13 @@ describe("D-02 준비 상태 확인 (누락 안내)", () => {
   });
 
   describe("첨부 날짜 판정", () => {
+    let profileSaved = false;
+    beforeEach(() => {
+      profileSaved = false;
+    });
     async function check(): Promise<Record<string, Record<string, unknown>>> {
-      await saveProfile();
+      if (!profileSaved) await saveProfile();
+      profileSaved = true;
       const id = await analysis();
       const res = await prepare(id, { scope: CERT_SCOPE, templateId: `TPL_${CERT}`, notify: false });
       expect(res.status).toBe(200);
@@ -570,7 +575,7 @@ describe("D-02 준비 상태 확인 (누락 안내)", () => {
       const checks = count("preparation_checks");
       const notifications = count("notifications");
 
-      const res = tool().checkForTool(id, { profileCategories: ["BASIC"] });
+      const res = tool().checkForTool(id, { profileCategories: ["BASIC"], documentTypes: [] });
       expect(count("preparation_checks")).toBe(checks);
       expect(count("notifications")).toBe(notifications);
       expect(res.notifications).toEqual([]);
