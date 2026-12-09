@@ -43,7 +43,7 @@
 | [B-08](B-08.md) | 보관 문서 삭제 | `DELETE /api/vault/documents/{documentId}` | DocumentVaultModule | 3단계 | [B-06 보관 문서 상세 조회](B-06.md) | 완료 |
 | [C-01](C-01.md) | 메일·공지 출처 등록 | `POST /api/sources` | SourceModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [C-02](C-02.md) | 출처 상세 조회 | `GET /api/sources/{sourceId}` | SourceModule | 1단계 | [C-01 메일·공지 출처 등록](C-01.md) | 완료 |
-| [C-03](C-03.md) | 외부 AI 전송 내용 미리보기 | `POST /api/sources/{sourceId}/analysis-preview` | AnalysisModule | 1단계 | [C-02 출처 상세 조회](C-02.md) | 대기 |
+| [C-03](C-03.md) | 외부 AI 전송 내용 미리보기 | `POST /api/sources/{sourceId}/analysis-preview` | AnalysisModule | 1단계 | [C-02 출처 상세 조회](C-02.md) | 완료 |
 | [C-04](C-04.md) | 요청 분석 실행 | `POST /api/analyses` | AnalysisModule | 1단계 | [C-03 외부 AI 전송 내용 미리보기](C-03.md) | 대기 |
 | [C-05](C-05.md) | 분석 결과 조회 | `GET /api/analyses/{analysisId}` | AnalysisModule | 1단계 | [C-04 요청 분석 실행](C-04.md) | 대기 |
 | [D-01](D-01.md) | 서류 양식 목록 조회 | `GET /api/templates` | DocumentModule | 1단계 | 기반 작업 | 대기 |
