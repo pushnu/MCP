@@ -5,6 +5,7 @@ import { ApprovalModule } from "./approval/approval.module.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { AppSessionGuard, VaultUnlockedGuard } from "./common/access.js";
 import { CalendarModule } from "./calendar/calendar.module.js";
+import { CalendarImportModule } from "./calendar-import/calendar-import.module.js";
 import { ConnectorModule } from "./connector/connector.module.js";
 import { CoreModule, type CoreOptions } from "./core/core.module.js";
 import { DocumentModule } from "./document/document.module.js";
@@ -37,6 +38,7 @@ export class AppModule {
         CalendarModule,
         ConnectorModule,
         MailModule,
+        CalendarImportModule,
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.

@@ -97,6 +97,35 @@ export class CandidateRepository {
     return r !== undefined;
   }
 
+  /** 수집 항목의 앞뒤 비교 값(G-01·G-02). 없으면 null */
+  latestOrder(itemId: number): string | null {
+    const r = this.db.conn
+      .prepare("SELECT latest_version_order FROM calendar_source_items WHERE id = ?")
+      .get(itemId) as {
+      latest_version_order: string | null;
+    };
+    return r.latest_version_order;
+  }
+
+  setLatestOrder(itemId: number, order: string): void {
+    this.db.conn.prepare("UPDATE calendar_source_items SET latest_version_order = ? WHERE id = ?").run(order, itemId);
+  }
+
+  /** 수집 항목에 연결된, 지워지지 않은 일정과 그 제목·장소. 없으면 null */
+  linkedActiveEvent(itemId: number): (ActiveEvent & { title: string; location: string | null }) | null {
+    const r = this.db.conn
+      .prepare(
+        `SELECT e.id, e.public_id, e.kind, e.revision, e.start_utc, e.end_utc, e.time_zone, e.all_day_start_on,
+                e.all_day_end_on, e.payload_ciphertext
+           FROM calendar_source_items i JOIN calendar_events e ON e.id = i.linked_event_id
+          WHERE i.id = ? AND e.deleted_at IS NULL`,
+      )
+      .get(itemId) as (EventRaw & { payload_ciphertext: Buffer }) | undefined;
+    if (!r) return null;
+    const payload = this.crypto.openJson<EventEnvelope>(r.payload_ciphertext, eventAad(r.public_id, r.revision));
+    return { ...toActiveEvent(r), title: payload.title, location: payload.location };
+  }
+
   /** 이 항목의 검토 전(pending) 후보를 제외(dismissed)로 바꾸고 그 public_id를 돌려준다. */
   dismissPending(itemId: number, now: number): string[] {
     const rows = this.db.conn

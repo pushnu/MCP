@@ -203,6 +203,51 @@ export class SourceService {
     });
   }
 
+  /**
+   * G-01·G-02: 일정 수집용 출처(calendar_sources 하나에 sources 행 하나). Db.tx 안에서 부른다.
+   * 출처 API(C-02)로는 보이지 않는다.
+   */
+  ensureCalendarSource(input: {
+    sourceType: "ICS" | "GOOGLE_CALENDAR";
+    sourceKey: string;
+    title: string;
+    calendarUrl: string | null;
+  }): { sourceId: string; sourceRowId: number; calendarSourceId: number } {
+    const kind = input.sourceType === "ICS" ? "ics" : "api";
+    const r = this.repo.ensureCalendarSource({
+      sourceType: input.sourceType,
+      kind,
+      sourceKey: input.sourceKey,
+      contentHmac: this.crypto.hmac(`${kind}|${input.sourceKey}`, "calendar-source"),
+      envelope: {
+        title: input.title,
+        sender: null,
+        receivedAt: null,
+        fileName: null,
+        mimeType: null,
+        calendarUrl: input.calendarUrl,
+      },
+      now: this.clock.now(),
+    });
+    return { sourceId: toApiId("SRC", r.publicId), sourceRowId: r.sourceRowId, calendarSourceId: r.calendarSourceId };
+  }
+
+  /**
+   * G-01: 메일 출처의 첨부 내용. 출처·첨부가 없거나 이 출처의 첨부가 아니면 404,
+   * 아직 가져오지 않은 첨부는 400(F-06으로 먼저 가져온다).
+   */
+  attachmentFile(sourceId: string, attachmentId: string): { fileName: string; mimeType: string; content: Buffer } {
+    const source = this.repo.findByPublicId(fromApiId("SRC", sourceId));
+    if (!source || INTERNAL_SOURCE_TYPES.includes(source.sourceType))
+      throw new ApiError(404, "NOT_FOUND", "출처를 찾을 수 없습니다.");
+    const uuid = fromApiId("ATT", attachmentId);
+    const attachment = this.repo.findAttachments(source.id).find((a) => a.publicId === uuid);
+    if (!attachment) throw new ApiError(404, "NOT_FOUND", "첨부를 찾을 수 없습니다.");
+    const content = this.repo.attachmentContent(uuid);
+    if (!content) throw badRequest("첨부를 먼저 가져와 주세요.", ["attachmentId"]);
+    return { fileName: attachment.fileName, mimeType: attachment.mimeType, content };
+  }
+
   /** C-05: 출처 public_id와 본문 지문 */
   contentHash(sourceRowId: number): { sourceUuid: string; contentHash: string } {
     const r = this.repo.identity(sourceRowId);
