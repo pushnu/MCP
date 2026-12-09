@@ -10,6 +10,8 @@ export interface DraftInputEnvelope {
 /** AAD = "form_drafts|public_id|1|칸". 초안은 버전이 없어 1을 쓴다. */
 export const draftInputAad = (publicId: string): string => `form_drafts|${publicId}|1|input`;
 export const draftFileAad = (publicId: string): string => `form_drafts|${publicId}|1|file`;
+/** draft_exports.file_name_ciphertext. 내보내기 행에는 public_id가 없어 초안의 public_id를 쓴다(D-05가 쓴다). */
+export const draftExportNameAad = (draftPublicId: string): string => `draft_exports|${draftPublicId}|1|file_name`;
 
 /** 초안 저장(form_drafts). SQL과 암호화 변환만 맡는다. */
 @Injectable()
