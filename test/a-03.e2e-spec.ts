@@ -202,8 +202,9 @@ describe("A-03 보관함 잠금 해제", () => {
     await setupAndLock();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     expect((await unlock({ password: PASSWORD, autoLockMinutes: 5 })).status).toBe(200);
+    // 요청을 보내면 자동 잠금이 늦춰지므로(마지막 사용 기준) 열려 있는지는 직접 본다.
     vi.advanceTimersByTime(5 * 60_000 - 1);
-    expect((await http().get("/api/test/a-03/probe").set(AUTH)).status).toBe(200);
+    expect(t.keys.unlocked).toBe(true);
     vi.advanceTimersByTime(1);
     vi.useRealTimers();
     const res = await http().get("/api/test/a-03/probe").set(AUTH);
@@ -211,6 +212,29 @@ describe("A-03 보관함 잠금 해제", () => {
     expect(res.body.error.code).toBe("VAULT_LOCKED");
     const status = await http().get("/api/system/status").set(AUTH);
     expect(status.body.vault).toEqual({ initialized: true, status: "LOCKED", autoLockAt: null });
+  });
+
+  it("쓰는 동안에는 자동 잠금 시각이 늦춰지고, 쓰지 않으면 그 시각에 잠긴다", async () => {
+    await setupAndLock();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    expect((await unlock({ password: PASSWORD, autoLockMinutes: 5 })).status).toBe(200);
+    const later = async (minutes: number) => {
+      vi.advanceTimersByTime(minutes * 60_000);
+      t.clock.value += minutes * 60;
+    };
+
+    await later(4);
+    expect((await http().get("/api/test/a-03/probe").set(AUTH)).status).toBe(200);
+    const status = await http().get("/api/system/status").set(AUTH);
+    expect(status.body.vault.autoLockAt).toBe(iso(t.clock.now() + 5 * 60));
+
+    // 처음 예약(5분)을 지나도 4분 전에 썼으므로 열려 있다.
+    await later(4);
+    expect((await http().get("/api/test/a-03/probe").set(AUTH)).status).toBe(200);
+
+    await later(5);
+    vi.useRealTimers();
+    expect((await http().get("/api/test/a-03/probe").set(AUTH)).status).toBe(423);
   });
 
   it("보관함이 없으면 409 VAULT_NOT_INITIALIZED", async () => {
