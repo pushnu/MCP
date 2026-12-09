@@ -13,6 +13,18 @@ export const draftFileAad = (publicId: string): string => `form_drafts|${publicI
 /** draft_exports.file_name_ciphertext. 내보내기 행에는 public_id가 없어 초안의 public_id를 쓴다(D-05가 쓴다). */
 export const draftExportNameAad = (draftPublicId: string): string => `draft_exports|${draftPublicId}|1|file_name`;
 
+export interface DraftRow {
+  id: number;
+  publicId: string;
+  templateRowId: number;
+  analysisRowId: number | null;
+  analysisUuid: string | null;
+  approvalUuid: string | null;
+  status: "CREATED" | "EXPORTED";
+  input: DraftInputEnvelope;
+  createdAt: number;
+}
+
 /** 초안 저장(form_drafts). SQL과 암호화 변환만 맡는다. */
 @Injectable()
 export class DraftRepository {
@@ -50,5 +62,62 @@ export class DraftRepository {
         d.now,
         d.now,
       );
+  }
+
+  /**
+   * 초안 하나. 없으면 null. 입력 봉투가 열리지 않으면 422(FieldCrypto).
+   * 분석·승인 public_id는 그 표에서 읽기만 한다.
+   */
+  find(uuid: string): DraftRow | null {
+    const r = this.db.conn
+      .prepare(
+        `SELECT d.id, d.public_id, d.template_id, d.analysis_id, d.status, d.input_ciphertext, d.created_at,
+                a.public_id AS analysis_uuid, p.public_id AS approval_uuid
+           FROM form_drafts d
+           LEFT JOIN analyses a ON a.id = d.analysis_id
+           LEFT JOIN approvals p ON p.id = d.approval_id
+          WHERE d.public_id = ?`,
+      )
+      .get(uuid) as
+      | {
+          id: number;
+          public_id: string;
+          template_id: number;
+          analysis_id: number | null;
+          status: "CREATED" | "EXPORTED";
+          input_ciphertext: Buffer | null;
+          created_at: number;
+          analysis_uuid: string | null;
+          approval_uuid: string | null;
+        }
+      | undefined;
+    if (!r) return null;
+    return {
+      id: r.id,
+      publicId: r.public_id,
+      templateRowId: r.template_id,
+      analysisRowId: r.analysis_id,
+      analysisUuid: r.analysis_uuid,
+      approvalUuid: r.approval_uuid,
+      status: r.status,
+      input:
+        r.input_ciphertext === null
+          ? { fields: [] }
+          : this.crypto.openJson<DraftInputEnvelope>(r.input_ciphertext, draftInputAad(r.public_id)),
+      createdAt: r.created_at,
+    };
+  }
+
+  /** 내보내기 이력. 최신순 */
+  exports(draft: { id: number; publicId: string }): { fileName: string; exportedAt: number }[] {
+    const rows = this.db.conn
+      .prepare(
+        "SELECT file_name_ciphertext, exported_at FROM draft_exports WHERE draft_id = ? ORDER BY exported_at DESC, id DESC",
+      )
+      .all(draft.id) as { file_name_ciphertext: Buffer; exported_at: number }[];
+    return rows.map((r) => ({
+      fileName: this.crypto.open(r.file_name_ciphertext, draftExportNameAad(draft.publicId)).toString("utf8"),
+      exportedAt: r.exported_at,
+    }));
   }
 }
