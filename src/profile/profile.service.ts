@@ -12,7 +12,7 @@ import type { SaveFieldItem } from "./dto/save-fields.dto.js";
 import { maskValue } from "./mask.js";
 import { validateFieldValue } from "./profile-validators.js";
 import { CUSTOM_PREFIX, ProfileRepository, type FieldEnvelope, type FieldRow } from "./profile.repository.js";
-import type { FieldItem, FieldListResponse, SaveFieldsResponse } from "./responses.js";
+import type { DeleteFieldResponse, FieldItem, FieldListResponse, SaveFieldsResponse } from "./responses.js";
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
@@ -74,6 +74,23 @@ export class ProfileService {
 
     // 누락 알림 재계산은 커밋 뒤에 한다(DocumentModule이 등록한다).
     if (changed) this.afterCommit.run("recheckOpen");
+    return result;
+  }
+
+  /** B-03 개인정보 항목 삭제. 초안(form_drafts)은 만든 시점의 값을 유지하므로 건드리지 않는다. */
+  remove(fieldId: string, revision: number): DeleteFieldResponse {
+    const result = this.db.tx(() => {
+      const current = this.repo.revisionOf(fieldId);
+      if (current === null) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+      if (current !== revision)
+        throw new ApiError(409, "STALE_REVISION", "항목이 이미 변경되었습니다. 다시 조회해 주세요.");
+      // 승인을 먼저 무효화해야 같은 키를 다시 등록해도 옛 승인이 새 값에 쓰이지 않는다.
+      const invalidatedApprovals = this.invalidator.invalidate("PROFILE_FIELD", fieldId);
+      this.repo.remove(fieldId);
+      const profileRevision = this.counters.bump("profile");
+      return { fieldId, deleted: true, profileRevision, invalidatedApprovals };
+    });
+    this.afterCommit.run("recheckOpen");
     return result;
   }
 

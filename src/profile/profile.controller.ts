@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Inject, Put, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Put, Query } from "@nestjs/common";
+import { DeleteFieldQuery } from "./dto/delete-field.query.js";
 import { FindFieldsQuery } from "./dto/find-fields.query.js";
+import { ProfileBody } from "./dto/profile.body.js";
 import { ProfileQuery } from "./dto/profile.query.js";
 import { SaveFieldsDto } from "./dto/save-fields.dto.js";
 import { ProfileService } from "./profile.service.js";
-import type { FieldListResponse, SaveFieldsResponse } from "./responses.js";
+import type { DeleteFieldResponse, FieldListResponse, SaveFieldsResponse } from "./responses.js";
 
 @Controller()
 export class ProfileController {
@@ -19,5 +21,15 @@ export class ProfileController {
   @Put("profile/fields")
   save(@Body() dto: SaveFieldsDto, @Query() _query: ProfileQuery): SaveFieldsResponse {
     return this.profile.save(dto.items);
+  }
+
+  /** B-03 개인정보 항목 삭제 */
+  @Delete("profile/fields/:fieldId")
+  remove(
+    @Param("fieldId") fieldId: string,
+    @Query() q: DeleteFieldQuery,
+    @Body() _body: ProfileBody,
+  ): DeleteFieldResponse {
+    return this.profile.remove(fieldId, q.revision);
   }
 }
