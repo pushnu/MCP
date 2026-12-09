@@ -32,6 +32,7 @@ import type {
   DeleteDocumentResponse,
   DocumentDetailResponse,
   DocumentListResponse,
+  RestoreDocumentResponse,
   TrashDocumentResponse,
 } from "./responses.js";
 
@@ -112,6 +113,17 @@ export class DocumentVaultController {
     @Query() _query: DocumentVaultQuery,
   ): TrashDocumentResponse {
     return this.documents.trash(documentId, dto.currentVersion);
+  }
+
+  /** B-11 보관 문서 휴지통에서 복원 */
+  @Post("vault/documents/:documentId/restore")
+  @HttpCode(200)
+  restore(
+    @Param("documentId") documentId: string,
+    @Body() dto: DocumentVersionBody,
+    @Query() _query: DocumentVaultQuery,
+  ): RestoreDocumentResponse {
+    return this.documents.restore(documentId, dto.currentVersion);
   }
 
   /** B-08 보관 문서 삭제 */

@@ -85,3 +85,9 @@ export interface TrashDocumentResponse {
   trashedAt: string;
   invalidatedApprovals: string[];
 }
+
+/** B-11 명세의 Response 표를 그대로 옮긴 타입 */
+export interface RestoreDocumentResponse {
+  documentId: string;
+  restored: boolean;
+}

@@ -25,6 +25,7 @@ import type {
   DocumentDetailResponse,
   DocumentListItem,
   DocumentListResponse,
+  RestoreDocumentResponse,
   TrashDocumentResponse,
 } from "./responses.js";
 
@@ -289,6 +290,21 @@ export class DocumentVaultService {
     if (result.changed) this.afterCommit.run("recheckOpen");
     const { changed: _changed, ...body } = result;
     return body;
+  }
+
+  /** B-11 휴지통에서 복원. 휴지통 밖이면 바꾸지 않는다. 무효가 된 승인은 되살리지 않는다. */
+  restore(documentId: string, currentVersion: number): RestoreDocumentResponse {
+    const uuid = fromApiId("DOC", documentId);
+    const changed = this.db.tx(() => {
+      const current = this.repo.findCurrent(uuid);
+      if (!current) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+      if (current.currentVersion !== currentVersion) throw staleVersion();
+      if (current.trashedAt === null) return false;
+      this.repo.setTrashedAt(current.id, null);
+      return true;
+    });
+    if (changed) this.afterCommit.run("recheckOpen");
+    return { documentId: toApiId("DOC", uuid), restored: true };
   }
 
   /** multipart의 metadata 문자열을 읽어 파일 수와 맞추고 항목마다 검증한다. */
