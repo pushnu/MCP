@@ -3,6 +3,8 @@
  * DB에는 초 단위 UTC와 IANA 시간대를 함께 둔다.
  */
 
+import { ApiError } from "../common/api-error.js";
+
 /** IANA 시간대 이름인지 */
 export function isTimeZone(tz: string): boolean {
   try {
@@ -82,3 +84,90 @@ export function addDays(date: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);
 }
+
+/** DB에 저장하는 일정 시각. 시간이 없으면 모두 null */
+export interface DbTime {
+  startUtc: number | null;
+  endUtc: number | null;
+  timeZone: string | null;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+}
+
+export interface TimeInput {
+  kind: string;
+  allDay: boolean;
+  start: string | null;
+  end: string | null;
+  timeZone: string | null;
+}
+
+/** 시각 한 점(DEADLINE·REMINDER)을 저장할 때의 길이. API의 end는 null이다. */
+export const POINT_SECONDS = 60;
+
+const ZONED_ISO = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
+
+const invalid = (message: string) => new ApiError(400, "VALIDATION_ERROR", message);
+
+/**
+ * 오프셋이 있는 ISO 8601 시각 → 초 단위 UTC.
+ * 오프셋은 그 순간 timeZone의 오프셋과 같아야 한다. 서머타임으로 없는 시각도 여기서 걸러진다.
+ * 형식이 다르거나 맞지 않으면 null
+ */
+export function parseZonedIso(s: string, tz: string): number | null {
+  const m = ZONED_ISO.exec(s);
+  if (!m || !isRealDate(m[1]!)) return null;
+  const [y, mo, d] = m[1]!.split("-").map(Number) as [number, number, number];
+  const wall = Date.UTC(y, mo - 1, d, Number(m[2]), Number(m[3]), Number(m[4] ?? 0)) / 1000;
+  const zone = m[5]!;
+  const offset =
+    zone === "Z" ? 0 : (zone.startsWith("-") ? -1 : 1) * (Number(zone.slice(1, 3)) * 3600 + Number(zone.slice(4)) * 60);
+  const utc = wall - offset;
+  return offsetSeconds(utc, tz) === offset ? utc : null;
+}
+
+/**
+ * API의 시각(start·end·allDay·timeZone) → DB 값. 후보 수정(G-05)과 일정 등록·수정(H-01, H-03)이 함께 쓴다.
+ * - start가 null이면 시간이 없는 것으로 저장한다(나머지도 모두 null).
+ * - 종일은 날짜(YYYY-MM-DD)만 받고 end는 마지막 날의 다음 날이다. UTC 경계는 그 시간대의 자정이다.
+ * - EVENT는 end가 있어야 하고 end > start. DEADLINE·REMINDER는 end를 무시하고 시작부터 1분(종일은 하루)으로 저장한다.
+ * 맞지 않으면 400 VALIDATION_ERROR
+ */
+export function toDbTime(input: TimeInput): DbTime {
+  const { kind, allDay, start, end, timeZone } = input;
+  if (start === null) {
+    if (end !== null && !POINT_KIND_SET.has(kind)) throw invalid("시작 시각 없이 종료 시각만 정할 수 없습니다.");
+    return { startUtc: null, endUtc: null, timeZone: null, allDayStartOn: null, allDayEndOn: null };
+  }
+  if (timeZone === null || !isTimeZone(timeZone)) throw invalid("시간대를 함께 정해 주세요.");
+  const point = POINT_KIND_SET.has(kind);
+  if (!point && end === null) throw invalid("종료 시각을 정해 주세요.");
+
+  if (allDay) {
+    if (!isRealDate(start) || (!point && !isRealDate(end!))) {
+      throw invalid("종일 일정은 날짜(YYYY-MM-DD)로 정해 주세요.");
+    }
+    const endOn = point ? addDays(start, 1) : end!;
+    if (endOn <= start) throw invalid("종료 날짜는 시작 날짜의 다음 날 이후여야 합니다.");
+    return {
+      startUtc: zonedToUtc(start, "00:00", timeZone),
+      endUtc: zonedToUtc(endOn, "00:00", timeZone),
+      timeZone,
+      allDayStartOn: start,
+      allDayEndOn: endOn,
+    };
+  }
+
+  const startUtc = parseZonedIso(start, timeZone);
+  if (startUtc === null) throw invalid("시작 시각의 형식 또는 시간대 오프셋이 맞지 않습니다.");
+  let endUtc = startUtc + POINT_SECONDS;
+  if (!point) {
+    const parsed = parseZonedIso(end!, timeZone);
+    if (parsed === null) throw invalid("종료 시각의 형식 또는 시간대 오프셋이 맞지 않습니다.");
+    if (parsed <= startUtc) throw invalid("종료 시각은 시작 시각보다 늦어야 합니다.");
+    endUtc = parsed;
+  }
+  return { startUtc, endUtc, timeZone, allDayStartOn: null, allDayEndOn: null };
+}
+
+const POINT_KIND_SET = new Set(["DEADLINE", "REMINDER"]);

@@ -9,6 +9,7 @@ import {
   type EventEnvelope,
   type LastCheckEnvelope,
 } from "./envelopes.js";
+import type { DbTime } from "./time.js";
 
 /** 지워지지 않은 로컬 일정 한 건 (현재 값) */
 export interface EventRow {
@@ -41,6 +42,20 @@ export interface CandidateFilter {
   needsConfirmation?: boolean;
 }
 
+/** 사용자 수정(G-05) 저장 값. revision은 수정 전 버전 */
+export interface CandidateUpdate {
+  id: number;
+  publicId: string;
+  revision: number;
+  kind: string;
+  envelope: CandidateEnvelope;
+  time: DbTime;
+  status: string;
+  reviewedAt: number | null;
+  confirmationReasons: string[];
+  now: number;
+}
+
 /** 복호화한 후보 한 행과 출처·일정의 public_id */
 export interface CandidateRow {
   id: number;
@@ -55,6 +70,7 @@ export interface CandidateRow {
   allDayStartOn: string | null;
   allDayEndOn: string | null;
   status: string;
+  reviewedAt: number | null;
   confirmationReasons: string[];
   lastCheck: LastCheckEnvelope | null;
   createdAt: number;
@@ -79,6 +95,7 @@ interface RawRow {
   all_day_start_on: string | null;
   all_day_end_on: string | null;
   status: string;
+  reviewed_at: number | null;
   confirmation_reasons: string;
   last_check_ciphertext: Buffer | null;
   created_at: number;
@@ -186,6 +203,55 @@ export class CandidateRepository {
     }));
   }
 
+  /** 후보가 그 출처 항목의 최신 버전(calendar_source_items.latest_version_key)인지 */
+  isLatestVersion(id: number): boolean {
+    const r = this.db.conn
+      .prepare(
+        `SELECT c.version_key = s.latest_version_key AS latest
+           FROM event_candidates c JOIN calendar_source_items s ON s.id = c.source_item_id
+          WHERE c.id = ?`,
+      )
+      .get(id) as { latest: number | null } | undefined;
+    return r?.latest === 1;
+  }
+
+  /**
+   * 사용자 수정 저장(G-05). 새 revision의 AAD로 다시 암호화하고 마지막 검사 결과를 지운다.
+   * 이력도 함께 남긴다. revision이 이미 바뀌었으면 false
+   */
+  updateByUser(u: CandidateUpdate): boolean {
+    const { changes } = this.db.conn
+      .prepare(
+        `UPDATE event_candidates
+            SET revision = ?, kind = ?, payload_ciphertext = ?, start_utc = ?, end_utc = ?, time_zone = ?,
+                all_day_start_on = ?, all_day_end_on = ?, status = ?, reviewed_at = ?, confirmation_reasons = ?,
+                last_check_ciphertext = NULL
+          WHERE id = ? AND revision = ?`,
+      )
+      .run(
+        u.revision + 1,
+        u.kind,
+        this.crypto.sealJson(u.envelope, candidateAad(u.publicId, u.revision + 1)),
+        u.time.startUtc,
+        u.time.endUtc,
+        u.time.timeZone,
+        u.time.allDayStartOn,
+        u.time.allDayEndOn,
+        u.status,
+        u.reviewedAt,
+        JSON.stringify(u.confirmationReasons),
+        u.id,
+        u.revision,
+      );
+    if (changes !== 1) return false;
+    this.db.conn
+      .prepare(
+        "INSERT INTO event_candidate_history(candidate_id, revision, changed_by, changed_at) VALUES (?, ?, 'USER', ?)",
+      )
+      .run(u.id, u.revision + 1, u.now);
+    return true;
+  }
+
   private toRow(r: RawRow): CandidateRow {
     return {
       id: r.id,
@@ -200,6 +266,7 @@ export class CandidateRepository {
       allDayStartOn: r.all_day_start_on,
       allDayEndOn: r.all_day_end_on,
       status: r.status,
+      reviewedAt: r.reviewed_at,
       confirmationReasons: JSON.parse(r.confirmation_reasons) as string[],
       lastCheck:
         r.last_check_ciphertext === null
@@ -218,7 +285,7 @@ export class CandidateRepository {
 
 const SELECT = `
   SELECT c.id, c.public_id, c.revision, c.kind, c.change_type, c.payload_ciphertext, c.start_utc, c.end_utc,
-         c.time_zone, c.all_day_start_on, c.all_day_end_on, c.status, c.confirmation_reasons,
+         c.time_zone, c.all_day_start_on, c.all_day_end_on, c.status, c.reviewed_at, c.confirmation_reasons,
          c.last_check_ciphertext, c.created_at,
          a.public_id AS analysis_uuid, i.public_id AS import_uuid, i.origin AS import_origin,
          COALESCE(sa.public_id, si.public_id) AS source_uuid,

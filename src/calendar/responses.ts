@@ -55,3 +55,14 @@ export interface CandidateDetailResponse extends Omit<CandidateItemResponse, "la
   } | null;
   history: { revision: number; changedBy: "USER" | "SYSTEM"; changedAt: string }[];
 }
+
+/** G-05 일정 후보 수정·제외 */
+export interface UpdateCandidateResponse {
+  candidateId: string;
+  revision: number;
+  status: CandidateStatus;
+  needsConfirmation: boolean;
+  confirmationReasons: string[];
+  invalidatedApprovals: string[];
+  updatedAt: string;
+}
