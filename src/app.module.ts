@@ -4,6 +4,7 @@ import { ApprovalModule } from "./approval/approval.module.js";
 import { AuditModule } from "./audit/audit.module.js";
 import { AppSessionGuard, VaultUnlockedGuard } from "./common/access.js";
 import { CoreModule, type CoreOptions } from "./core/core.module.js";
+import { DocumentVaultModule } from "./document-vault/document-vault.module.js";
 import { NotificationModule } from "./notification/notification.module.js";
 import { ProfileModule } from "./profile/profile.module.js";
 import { SystemModule } from "./system/system.module.js";
@@ -23,6 +24,7 @@ export class AppModule {
         SystemModule,
         VaultModule,
         ProfileModule,
+        DocumentVaultModule,
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.
