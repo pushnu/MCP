@@ -55,7 +55,7 @@
 | [E-02](E-02.md) | 승인 요청 조회 | `GET /api/approvals/{approvalId}` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
 | [E-03](E-03.md) | 승인·거절 결정 | `POST /api/approvals/{approvalId}/decision` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
 | [F-01](F-01.md) | Google 계정 연결 시작 | `POST /api/connectors/google/connect` | ConnectorModule | 2단계 | [A-03 보관함 잠금 해제](A-03.md), [F-03 연결 상태 조회](F-03.md) | 완료 |
-| [F-02](F-02.md) | Google 로그인 콜백 | `GET /api/connectors/google/callback` | ConnectorModule | 2단계 | [F-01 Google 계정 연결 시작](F-01.md) | 대기 |
+| [F-02](F-02.md) | Google 로그인 콜백 | `GET /api/connectors/google/callback` | ConnectorModule | 2단계 | [F-01 Google 계정 연결 시작](F-01.md) | 완료 |
 | [F-03](F-03.md) | 연결 상태 조회 | `GET /api/connectors` | ConnectorModule | 2단계 | 기반 작업 | 완료 |
 | [F-04](F-04.md) | Google 연결 해제 | `DELETE /api/connectors/google` | ConnectorModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md) | 대기 |
 | [F-05](F-05.md) | 일정 관련 메일 검색 | `GET /api/mail/messages` | MailModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md) | 대기 |

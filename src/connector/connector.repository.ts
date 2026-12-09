@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
-import { accountAad, type AccountEnvelope } from "./envelopes.js";
+import { accountAad, tokenAad, type AccountEnvelope, type TokenEnvelope } from "./envelopes.js";
 
 export type ConnectorStatus = "NOT_CONNECTED" | "CONNECTING" | "CONNECTED" | "EXPIRED" | "ERROR";
 
@@ -82,5 +82,27 @@ export class ConnectorRepository {
   /** 커넥터 하나(암호문은 열지 않는다) */
   find(connectorId: string): ConnectorRow | null {
     return this.all().find((c) => c.connectorId === connectorId) ?? null;
+  }
+
+  /** 연결을 저장한다(CONNECTED). 토큰·계정은 암호화한다. 보관함이 풀려 있을 때 Db.tx 안에서 부른다. */
+  saveConnection(c: {
+    connectorId: string;
+    token: TokenEnvelope;
+    account: AccountEnvelope;
+    grantedScopes: string[];
+    now: number;
+  }): void {
+    this.db.conn
+      .prepare(
+        `UPDATE connectors SET status = 'CONNECTED', granted_scopes = ?, account_ciphertext = ?, token_ciphertext = ?,
+                connected_at = ? WHERE connector_id = ?`,
+      )
+      .run(
+        JSON.stringify(c.grantedScopes),
+        this.crypto.sealJson(c.account, accountAad(c.connectorId)),
+        this.crypto.sealJson(c.token, tokenAad(c.connectorId)),
+        c.now,
+        c.connectorId,
+      );
   }
 }
