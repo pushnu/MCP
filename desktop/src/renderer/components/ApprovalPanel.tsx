@@ -44,7 +44,9 @@ export function ApprovalPanel({
           <div className="kv" key={c.candidateId ?? c.eventId ?? i}>
             <span className="kv-key">{c.after === null ? "삭제" : c.before === null ? "등록" : "변경"}</span>
             <span className="kv-value">
-              {describe(c.after ?? c.before)}
+              {c.before !== null && c.after !== null
+                ? `${describe(c.before)} → ${describe(c.after)}`
+                : describe(c.after ?? c.before)}
               {c.conflictNote !== null && ` · ${c.conflictNote}`}
             </span>
           </div>
