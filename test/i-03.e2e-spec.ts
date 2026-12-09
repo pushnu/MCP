@@ -83,7 +83,7 @@ describe("I-03 실행 기록 조회", () => {
       ["정의되지 않은 쿼리", "?page=1"],
       ["명세에 없는 action", "?action=VAULT_LOCKED"],
       ["알 수 없는 result", "?result=OK"],
-      ["시각 형식 오류", "?from=2026-12-01"],
+      ["시각 형식 오류", "?from=2026-12-01 09:00"],
       ["from이 to보다 늦음", "?from=2026-12-02T00:00:00Z&to=2026-12-01T00:00:00Z"],
       ["limit 0", "?limit=0"],
       ["깨진 cursor", "?cursor=abc"],
