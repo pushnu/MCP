@@ -59,3 +59,12 @@ export interface DocumentDetailResponse {
   createdAt: string;
   updatedAt: string;
 }
+
+/** B-07 명세의 Response 표를 그대로 옮긴 타입 */
+export interface AddVersionResponse {
+  documentId: string;
+  version: number;
+  previousVersion: number;
+  invalidatedApprovals: string[];
+  affectedAnalyses: string[];
+}
