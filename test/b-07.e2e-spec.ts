@@ -30,11 +30,11 @@ describe("B-07 보관 문서 새 버전 등록", () => {
     await t.close();
   });
 
-  async function upload(docType = "RESUME", extra: object = {}): Promise<string> {
+  async function upload(docType = "RESUME", extra: object = {}, content = "resume v1"): Promise<string> {
     const res = await request(t.app.getHttpServer())
       .post(URL)
       .set(AUTH)
-      .attach("files", sampleFiles.pdf("resume v1"), "resume.pdf")
+      .attach("files", sampleFiles.pdf(content), "resume.pdf")
       .field("metadata", JSON.stringify([{ title: "이력서", docType, tags: ["취업"], ...extra }]));
     expect(res.status).toBe(201);
     return res.body.results[0].documentId as string;
@@ -203,7 +203,8 @@ describe("B-07 보관 문서 새 버전 등록", () => {
 
   it("이전 버전을 고정한 승인은 INVALIDATED", async () => {
     const id = await upload();
-    const other = await upload("ETC");
+    // 내용이 같으면 중복으로 같은 문서가 돌아오므로 다른 파일을 올린다.
+    const other = await upload("ETC", {}, "other file");
     const pending = insertApproval("PENDING", id);
     const approved = insertApproval("APPROVED", id);
     const completed = insertApproval("COMPLETED", id);
