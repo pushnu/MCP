@@ -14,9 +14,11 @@ import type {
   CreateAnalysisResponse,
   CreateDocumentsResponse,
   CreateEventsResponse,
+  CreateSourceResponse,
   DecisionResponse,
   DocumentList,
   EventList,
+  IcsImportResponse,
   ImportMailResponse,
   ImportResponse,
   MailList,
@@ -126,12 +128,37 @@ export const searchMail = (q: {
       limit: 20,
     },
   });
+/** C-01 붙여넣은 본문 */
+export const createTextSource = (body: {
+  sourceType: "MAIL_TEXT" | "NOTICE_TEXT";
+  title: string;
+  text: string;
+  sender?: string;
+}) => call<CreateSourceResponse>("POST", "/sources", { body });
+/** C-01 원문 파일. 파일은 Main이 고르게 한다. 취소하면 null */
+export async function createFileSource(kind: "MAIL" | "NOTICE"): Promise<CreateSourceResponse | null> {
+  const r = await bridge().addSourceFile(kind);
+  if ("canceled" in r) return null;
+  return unwrap<CreateSourceResponse>(r);
+}
 export const importMail = (messageId: string, attachmentIds: string[] = []) =>
   call<ImportMailResponse>("POST", `/mail/messages/${seg(messageId)}/import`, { body: { attachmentIds } });
 
 // G. 일정 수집·후보
 export const importGoogleCalendar = (timeMin: string, timeMax: string) =>
   call<ImportResponse>("POST", "/calendar/imports/google", { body: { timeMin, timeMax } });
+/** G-01 ICS 파일. 시간대가 없는 일정은 한국 시간으로 본다. 취소하면 null */
+export async function importIcsFile(): Promise<IcsImportResponse | null> {
+  const r = await bridge().importIcsFile(TIME_ZONE);
+  if ("canceled" in r) return null;
+  return unwrap<IcsImportResponse>(r);
+}
+export const importIcsUrl = (url: string) =>
+  call<IcsImportResponse>("POST", "/calendar/imports/ics", { body: { url, defaultTimeZone: TIME_ZONE } });
+export const importIcsAttachment = (sourceId: string, attachmentId: string) =>
+  call<IcsImportResponse>("POST", "/calendar/imports/ics", {
+    body: { sourceId, attachmentId, defaultTimeZone: TIME_ZONE },
+  });
 export const listCandidates = (q: {
   status?: CandidateStatus[];
   sourceId?: string;

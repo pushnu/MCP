@@ -1,12 +1,21 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiFailure, messageOf } from "../api/client";
-import { getSource, importMail, listAuditLogs, listConnectors, searchMail } from "../api/endpoints";
+import {
+  getSource,
+  importIcsAttachment,
+  importMail,
+  listAuditLogs,
+  listConnectors,
+  searchMail,
+} from "../api/endpoints";
 import type { AuditLogItem, MailItem, SourceDetail } from "../api/types";
 import { useApp } from "../app-state";
 import { AuditRow } from "../components/AuditRow";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { Notice } from "../components/Notice";
+import { SourceEntryCard } from "../components/SourceEntry";
+import { importSummary } from "../lib/labels";
 import { formatDot, formatMonthDay, formatSize } from "../lib/time";
 
 /** Figma "Gmail 검색 · 첨부파일": 메일 목록(F-05) · 미리보기(F-06 → C-02) · 최근 처리 기록(I-03). */
@@ -18,6 +27,7 @@ export function WorkScreen() {
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [opening, setOpening] = useState(false);
   const [savingId, setSavingId] = useState<string | null>(null);
+  const [previewInfo, setPreviewInfo] = useState<string | null>(null);
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [logs, setLogs] = useState<AuditLogItem[]>([]);
 
@@ -68,6 +78,7 @@ export function WorkScreen() {
     setMail((prev) => ({ ...prev, selectedMessageId: item.messageId, selectedSourceId: null }));
     setSource(null);
     setPreviewError(null);
+    setPreviewInfo(null);
     setOpening(true);
     try {
       const sourceId = item.importedSourceId ?? (await importMail(item.messageId)).sourceId;
@@ -96,6 +107,40 @@ export function WorkScreen() {
       setPreviewError(messageOf(e));
     } finally {
       setSavingId(null);
+    }
+  }
+
+  /** G-01 방법 3: 아직 저장하지 않은 첨부는 먼저 가져온다. */
+  async function importIcs(attachmentId: string) {
+    if (source === null) return;
+    setSavingId(attachmentId);
+    setPreviewError(null);
+    setPreviewInfo(null);
+    try {
+      const attachment = source.attachments.find((a) => a.attachmentId === attachmentId);
+      if (attachment !== undefined && !attachment.imported && source.gmail !== null) {
+        await importMail(source.gmail.messageId, [attachmentId]);
+      }
+      const r = await importIcsAttachment(source.sourceId, attachmentId);
+      setPreviewInfo(`${importSummary("첨부 일정 파일", r)} 일정 화면에서 확인할 수 있어요.`);
+      setSource(await getSource(source.sourceId));
+    } catch (e) {
+      setPreviewError(messageOf(e));
+    } finally {
+      setSavingId(null);
+    }
+  }
+
+  /** C-01로 등록한 출처를 미리보기에 띄운다. 일정 찾기는 같은 카드에서 이어간다. */
+  async function showCreated(sourceId: string, alreadyExists: boolean) {
+    setMail((prev) => ({ ...prev, selectedMessageId: null, selectedSourceId: sourceId }));
+    setPreviewError(null);
+    setPreviewInfo(alreadyExists ? "같은 내용이 이미 있어 그 출처를 열었어요." : null);
+    try {
+      setSource(await getSource(sourceId));
+    } catch (e) {
+      setSource(null);
+      setPreviewError(messageOf(e));
     }
   }
 
@@ -194,6 +239,7 @@ export function WorkScreen() {
           {selected !== null && <small>받은 날짜 {formatDot(selected.receivedAt)}</small>}
         </div>
         <Notice message={previewError} />
+        <Notice message={previewInfo} tone="info" />
         {source === null ? (
           <div className="card">
             <p className="card-desc">
@@ -202,7 +248,13 @@ export function WorkScreen() {
           </div>
         ) : (
           <>
-            <MailPreview source={source} accountEmail={accountEmail} savingId={savingId} onSave={saveAttachment} />
+            <MailPreview
+              source={source}
+              accountEmail={accountEmail}
+              savingId={savingId}
+              onSave={saveAttachment}
+              onImportIcs={importIcs}
+            />
             <div className="card">
               <div className="row">
                 <div className="row-info">
@@ -218,6 +270,7 @@ export function WorkScreen() {
             </div>
           </>
         )}
+        <SourceEntryCard onCreated={(id, exists) => void showCreated(id, exists)} />
         <div className="card">
           <div className="row">
             <p className="card-title-sm">최근 처리 기록</p>
@@ -241,11 +294,13 @@ function MailPreview({
   accountEmail,
   savingId,
   onSave,
+  onImportIcs,
 }: {
   source: SourceDetail;
   accountEmail: string | null;
   savingId: string | null;
   onSave: (attachmentId: string) => Promise<void>;
+  onImportIcs: (attachmentId: string) => Promise<void>;
 }) {
   const sender = source.sender;
   const senderText =
@@ -266,10 +321,12 @@ function MailPreview({
           <span className="kv-key">보낸 사람</span>
           <span className="kv-value">{senderText}</span>
         </div>
-        <div className="kv">
-          <span className="kv-key">받는 사람</span>
-          <span className="kv-value">{accountEmail === null ? "나" : `나 <${accountEmail}>`}</span>
-        </div>
+        {source.gmail !== null && (
+          <div className="kv">
+            <span className="kv-key">받는 사람</span>
+            <span className="kv-value">{accountEmail === null ? "나" : `나 <${accountEmail}>`}</span>
+          </div>
+        )}
       </div>
       <div className="divider" />
       <p className="mail-body">{body}</p>
@@ -283,13 +340,24 @@ function MailPreview({
                 <p className="row-sub" style={{ fontSize: 13 }}>
                   {a.fileName} · {formatSize(a.sizeBytes)}
                 </p>
-                <Button
-                  onClick={() => void onSave(a.attachmentId)}
-                  disabled={a.imported || savingId !== null}
-                  aria-label={`${a.fileName} 저장`}
-                >
-                  {a.imported ? "저장됨" : savingId === a.attachmentId ? "저장 중" : "저장"}
-                </Button>
+                <div className="actions">
+                  {isIcs(a) && (
+                    <Button
+                      onClick={() => void onImportIcs(a.attachmentId)}
+                      disabled={savingId !== null}
+                      aria-label={`${a.fileName} 일정 가져오기`}
+                    >
+                      일정 가져오기
+                    </Button>
+                  )}
+                  <Button
+                    onClick={() => void onSave(a.attachmentId)}
+                    disabled={a.imported || savingId !== null}
+                    aria-label={`${a.fileName} 저장`}
+                  >
+                    {a.imported ? "저장됨" : savingId === a.attachmentId ? "처리 중" : "저장"}
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -297,4 +365,8 @@ function MailPreview({
       )}
     </article>
   );
+}
+
+function isIcs(a: { fileName: string; mimeType: string }): boolean {
+  return a.mimeType === "text/calendar" || a.fileName.toLowerCase().endsWith(".ics");
 }

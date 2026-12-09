@@ -4,15 +4,19 @@ import {
   getCandidate,
   getSource,
   importGoogleCalendar,
+  importIcsFile,
+  importIcsUrl,
   listCandidates,
   listEvents,
   updateCandidate,
 } from "../api/endpoints";
-import type { CandidateDetail, CandidateItem, EventItem } from "../api/types";
+import type { CandidateDetail, CandidateItem, EventItem, IcsImportResponse } from "../api/types";
 import { useApp } from "../app-state";
 import { Button } from "../components/Button";
+import { Modal } from "../components/Modal";
 import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/PageHeader";
+import { importSummary } from "../lib/labels";
 import { formatSchedule, kstDateKey, kstParts, monthGrid, monthRange } from "../lib/time";
 import { CalendarItemDialog, type CalendarItem } from "./CalendarItemDialog";
 
@@ -40,6 +44,7 @@ export function ScheduleScreen() {
   const [info, setInfo] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [open, setOpen] = useState<CalendarItem | null>(null);
+  const [icsOpen, setIcsOpen] = useState(false);
   const [reload, setReload] = useState(0);
 
   const range = useMemo(() => monthRange(ym.year, ym.month), [ym]);
@@ -95,9 +100,7 @@ export function ScheduleScreen() {
     setInfo(null);
     try {
       const r = await importGoogleCalendar(range.start, range.end);
-      setInfo(
-        `Google Calendar에서 일정 ${r.totalEvents}개를 확인했어요. 새 후보 ${r.createdCandidates}개, 바뀐 후보 ${r.updatedCandidates}개, 중복 ${r.skippedDuplicates}개.`,
-      );
+      setInfo(importSummary("Google Calendar", r));
       setReload((n) => n + 1);
     } catch (e) {
       setError(messageOf(e));
@@ -132,9 +135,14 @@ export function ScheduleScreen() {
           <h2 className="calendar-month" aria-live="polite">
             {ym.year}년 {ym.month}월
           </h2>
-          <Button tall onClick={() => void importGoogle()} disabled={importing}>
-            {importing ? "가져오는 중" : "Google Calendar 가져오기"}
-          </Button>
+          <div className="actions">
+            <Button tall onClick={() => setIcsOpen(true)} disabled={importing}>
+              ICS 가져오기
+            </Button>
+            <Button tall onClick={() => void importGoogle()} disabled={importing}>
+              {importing ? "가져오는 중" : "Google Calendar 가져오기"}
+            </Button>
+          </div>
         </div>
         <div className="legend">
           <span className="chip chip-event">등록 일정</span>
@@ -176,7 +184,85 @@ export function ScheduleScreen() {
       </section>
       <SavedCandidates ids={savedCandidateIds} reload={reload} onChanged={refresh} />
       {open !== null && <CalendarItemDialog item={open} onClose={() => setOpen(null)} onChanged={refresh} />}
+      {icsOpen && (
+        <IcsDialog
+          onClose={() => setIcsOpen(false)}
+          onImported={(message) => {
+            setIcsOpen(false);
+            setError(null);
+            setInfo(message);
+            refresh();
+          }}
+        />
+      )}
     </main>
+  );
+}
+
+/** G-01 방법 1·2: ICS 파일(Main이 고른다) 또는 https 주소. 시간대 없는 일정은 한국 시간으로 본다. */
+function IcsDialog({ onClose, onImported }: { onClose: () => void; onImported: (message: string) => void }) {
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(load: () => Promise<IcsImportResponse | null>, from: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await load();
+      if (r === null) {
+        setBusy(false);
+        return;
+      }
+      const failed = r.errors.length > 0 ? ` 읽지 못한 일정 ${r.errors.length}개는 건너뛰었어요.` : "";
+      onImported(importSummary(from, r) + failed);
+    } catch (e) {
+      setError(messageOf(e));
+      setBusy(false);
+    }
+  }
+
+  function fromUrl() {
+    const trimmed = url.trim();
+    if (!trimmed.startsWith("https://")) {
+      setError("https://로 시작하는 주소를 넣어 주세요.");
+      return;
+    }
+    void run(() => importIcsUrl(trimmed), "ICS 주소");
+  }
+
+  return (
+    <Modal title="ICS 가져오기" onClose={onClose} closeLabel="취소">
+      <p className="card-desc">가져온 일정은 바로 등록되지 않고 검토 대기 후보로 달력에 보여요.</p>
+      <div className="row">
+        <div className="row-info">
+          <p className="row-title">파일에서</p>
+          <p className="row-sub">내 PC의 .ics 파일을 골라요.</p>
+        </div>
+        <Button onClick={() => void run(importIcsFile, "ICS 파일")} disabled={busy}>
+          파일 고르기
+        </Button>
+      </div>
+      <div className="divider" />
+      <div className="form">
+        <label className="field">
+          <span className="field-label">구독 주소 (https)</span>
+          <input
+            className="input"
+            value={url}
+            maxLength={2000}
+            placeholder="https://"
+            onChange={(e) => setUrl(e.target.value)}
+          />
+        </label>
+      </div>
+      <Notice message={error} />
+      <div className="form-actions">
+        <Button variant="primary" onClick={fromUrl} disabled={busy}>
+          {busy ? "가져오는 중" : "주소에서 가져오기"}
+        </Button>
+      </div>
+    </Modal>
   );
 }
 

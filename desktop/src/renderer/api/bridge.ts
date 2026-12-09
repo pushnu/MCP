@@ -1,5 +1,5 @@
 // preload(electron/preload.ts)가 window.roby로 여는 기능의 타입.
-// 화면은 세션 토큰·포트를 모르고, 이 일곱 가지로만 Main에 부탁한다.
+// 화면은 세션 토큰·포트를 모르고, 이 아홉 가지로만 Main에 부탁한다.
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 export type QueryValue = string | number | boolean | null | undefined | string[];
@@ -36,6 +36,8 @@ export interface RobyBridge {
   request(req: ApiRequest): Promise<ApiResult>;
   addDocuments(): Promise<ApiResult | { canceled: true }>;
   addDocumentVersion(documentId: string, currentVersion: number): Promise<ApiResult | { canceled: true }>;
+  addSourceFile(kind: "MAIL" | "NOTICE"): Promise<ApiResult | { canceled: true }>;
+  importIcsFile(timeZone: string): Promise<ApiResult | { canceled: true }>;
   documentFile(documentId: string, version?: number): Promise<DocumentFile | ApiResult>;
   exportDocument(documentId: string, fileName: string): Promise<ApiResult | { canceled: true }>;
   openGoogleAuth(url: string): Promise<boolean>;

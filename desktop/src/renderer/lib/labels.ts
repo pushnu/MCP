@@ -84,3 +84,11 @@ export function categoryLabel(category: string): string {
 export function profileKeyOf(key: string) {
   return PROFILE_KEYS.find((k) => k.key === key);
 }
+
+/** G-01·G-02 결과 한 줄 */
+export function importSummary(
+  from: string,
+  r: { totalEvents: number; createdCandidates: number; updatedCandidates: number; skippedDuplicates: number },
+): string {
+  return `${from}에서 일정 ${r.totalEvents}개를 확인했어요. 새 후보 ${r.createdCandidates}개, 바뀐 후보 ${r.updatedCandidates}개, 중복 ${r.skippedDuplicates}개.`;
+}

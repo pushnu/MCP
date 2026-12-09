@@ -11,7 +11,14 @@ import {
   type FileResult,
   type RunningBackend,
 } from "./backend";
-import { buildDocumentForm, buildSingleFileForm, DOCUMENT_EXTENSIONS, MAX_FILES, type PickedFile } from "./documents";
+import {
+  buildDocumentForm,
+  buildSingleFileForm,
+  DOCUMENT_EXTENSIONS,
+  MAX_FILES,
+  sourceTitleOf,
+  type PickedFile,
+} from "./documents";
 import { safeFileName } from "./file-names";
 import { backendLaunch } from "./launch";
 import { isGoogleAuthUrl, parseApiRequest, RequestRejected } from "./request-guard";
@@ -34,6 +41,9 @@ function rejected(message: string): ApiResult {
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
 const isPositiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
+
+const TIME_ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/;
+const SOURCE_EXTENSIONS = ["eml", "txt", "pdf", "docx"];
 
 /** 파일 하나를 고르게 하고 읽는다. 취소하면 null */
 async function pickOne(
@@ -120,6 +130,39 @@ function registerIpc(): void {
       }
     },
   );
+
+  // C-01 원문 파일: 메일(.eml 등)이나 공지 파일을 출처로 등록한다. 제목은 파일 이름에서 확장자를 뺀 것.
+  ipcMain.handle("roby:add-source-file", async (event, kind: unknown): Promise<ApiResult | { canceled: true }> => {
+    if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+    if (kind !== "MAIL" && kind !== "NOTICE") return rejected("요청 형식이 아닙니다.");
+    try {
+      const file = await pickOne(event, "일정을 찾을 메일·공지 파일", "메일·공지", SOURCE_EXTENSIONS);
+      if (file === null) return { canceled: true };
+      if (backend === null) return unavailable();
+      const form = buildSingleFileForm(file, SOURCE_EXTENSIONS, {
+        sourceType: `${kind}_FILE`,
+        title: sourceTitleOf(file.path),
+      });
+      return await uploadToBackend(backend, "/sources", form);
+    } catch (e) {
+      return rejected(e instanceof Error ? e.message : "파일을 읽지 못했습니다.");
+    }
+  });
+
+  // G-01 ICS 파일: 고른 .ics를 일정 후보로 만든다. 시간대가 없는 일정에는 화면이 준 시간대를 쓴다.
+  ipcMain.handle("roby:import-ics-file", async (event, timeZone: unknown): Promise<ApiResult | { canceled: true }> => {
+    if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+    if (typeof timeZone !== "string" || !TIME_ZONE.test(timeZone)) return rejected("요청 형식이 아닙니다.");
+    try {
+      const file = await pickOne(event, "가져올 ICS 파일", "캘린더(ICS)", ["ics"]);
+      if (file === null) return { canceled: true };
+      if (backend === null) return unavailable();
+      const form = buildSingleFileForm(file, ["ics"], { defaultTimeZone: timeZone });
+      return await uploadToBackend(backend, "/calendar/imports/ics", form);
+    } catch (e) {
+      return rejected(e instanceof Error ? e.message : "파일을 읽지 못했습니다.");
+    }
+  });
 
   ipcMain.handle("roby:open-google-auth", async (event, url: unknown): Promise<boolean> => {
     if (!fromOurPage(event) || !isGoogleAuthUrl(url)) return false;
