@@ -18,6 +18,7 @@ import { cleanFileName, detectFileType, MIME_TYPES } from "./file-type.js";
 import type {
   AddVersionResponse,
   CreateDocumentResult,
+  DeleteDocumentResponse,
   CreateDocumentsResponse,
   DocumentDetailResponse,
   DocumentListItem,
@@ -161,6 +162,33 @@ export class DocumentVaultService {
         affectedAnalyses: this.repo.analysesRequiring(current.docType).map((id) => toApiId("ANL", id)),
       };
     });
+    this.afterCommit.run("recheckOpen");
+    return result;
+  }
+
+  /**
+   * B-08 보관 문서 삭제. secure_delete가 켜져 있어 지운 페이지를 0으로 덮고,
+   * 커밋 뒤 WAL 체크포인트를 시도한다. SSD·백업에 남은 흔적까지 없앤다고 보장하지 않는다.
+   */
+  remove(documentId: string, currentVersion: number): DeleteDocumentResponse {
+    const uuid = fromApiId("DOC", documentId);
+    const apiId = toApiId("DOC", uuid);
+    const result = this.db.tx(() => {
+      const current = this.repo.findCurrent(uuid);
+      if (!current) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+      if (current.currentVersion !== currentVersion) throw staleVersion();
+      if (this.repo.isUsedByRunningOperation(apiId))
+        throw new ApiError(409, "DOCUMENT_IN_USE", "실행 중인 작업에서 사용 중인 문서입니다.");
+      const deletedVersions = this.repo.countPreviousVersions(current.id) + 1;
+      const invalidatedApprovals = this.invalidator.invalidate("DOCUMENT", apiId);
+      this.repo.remove(current.id);
+      return { documentId: apiId, deleted: true, deletedVersions, invalidatedApprovals };
+    });
+    try {
+      this.repo.checkpoint();
+    } catch {
+      // 체크포인트는 흔적을 줄이려는 시도일 뿐이다. 실패해도 삭제는 끝났다.
+    }
     this.afterCommit.run("recheckOpen");
     return result;
   }

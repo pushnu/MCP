@@ -265,6 +265,45 @@ export class DocumentVaultRepository {
     return rows.map((r) => r.public_id);
   }
 
+  /** 이전 버전 행 수 */
+  countPreviousVersions(documentId: number): number {
+    return (
+      this.db.conn.prepare("SELECT count(*) AS n FROM document_versions WHERE document_id = ?").get(documentId) as {
+        n: number;
+      }
+    ).n;
+  }
+
+  /**
+   * 이 문서를 고정한 승인으로 실행 중(RUNNING)인 작업이 있는지.
+   * approval_resources에는 API ID(DOC_…)를 저장한다. ApprovalModule(E-01)이 생기면 Service 호출로 바꾼다.
+   */
+  isUsedByRunningOperation(apiId: string): boolean {
+    return (
+      this.db.conn
+        .prepare(
+          `SELECT 1 FROM operations o
+             JOIN approval_resources r ON r.approval_id = o.approval_id
+            WHERE r.resource_type = 'DOCUMENT' AND r.resource_id = ? AND o.status = 'RUNNING'
+            LIMIT 1`,
+        )
+        .get(apiId) !== undefined
+    );
+  }
+
+  /** 문서를 지운다. 이전 버전은 CASCADE로, 개인정보 출처는 SET NULL로 따라간다. */
+  remove(documentId: number): void {
+    this.db.conn.prepare("DELETE FROM documents WHERE id = ?").run(documentId);
+  }
+
+  /**
+   * WAL에 남은 지운 페이지 조각을 줄이려고 체크포인트를 시도한다. 트랜잭션 밖에서 부른다.
+   * 다른 연결이 읽는 중이면 다 못 비울 수 있어 결과를 따지지 않는다.
+   */
+  checkpoint(): void {
+    this.db.conn.pragma("wal_checkpoint(TRUNCATE)");
+  }
+
   /** 파일과 정보를 함께 암호화해 버전 1로 저장한다. */
   insert(d: NewDocument): void {
     const file = this.crypto.seal(d.content, documentAad(d.publicId, 1, "file"));
