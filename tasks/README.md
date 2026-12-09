@@ -54,7 +54,7 @@
 | [E-01](E-01.md) | 승인 요청 만들기 | `POST /api/approvals` | ApprovalModule | 1단계 | [B-02 개인정보 항목 일괄 저장](B-02.md), [D-01 서류 양식 목록 조회](D-01.md), [G-05 일정 후보 수정·제외](G-05.md) | 완료 |
 | [E-02](E-02.md) | 승인 요청 조회 | `GET /api/approvals/{approvalId}` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
 | [E-03](E-03.md) | 승인·거절 결정 | `POST /api/approvals/{approvalId}/decision` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
-| [F-01](F-01.md) | Google 계정 연결 시작 | `POST /api/connectors/google/connect` | ConnectorModule | 2단계 | [A-03 보관함 잠금 해제](A-03.md), [F-03 연결 상태 조회](F-03.md) | 대기 |
+| [F-01](F-01.md) | Google 계정 연결 시작 | `POST /api/connectors/google/connect` | ConnectorModule | 2단계 | [A-03 보관함 잠금 해제](A-03.md), [F-03 연결 상태 조회](F-03.md) | 완료 |
 | [F-02](F-02.md) | Google 로그인 콜백 | `GET /api/connectors/google/callback` | ConnectorModule | 2단계 | [F-01 Google 계정 연결 시작](F-01.md) | 대기 |
 | [F-03](F-03.md) | 연결 상태 조회 | `GET /api/connectors` | ConnectorModule | 2단계 | 기반 작업 | 완료 |
 | [F-04](F-04.md) | Google 연결 해제 | `DELETE /api/connectors/google` | ConnectorModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md) | 대기 |
