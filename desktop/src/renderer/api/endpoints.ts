@@ -1,6 +1,7 @@
 import { bridge, type DocumentFile } from "./bridge";
 import { call, seg, unwrap } from "./client";
 import type {
+  AddVersionResponse,
   AnalysisResponse,
   ApprovalResponse,
   AuditLogList,
@@ -20,6 +21,9 @@ import type {
   ImportResponse,
   MailList,
   PreviewResponse,
+  ProfileList,
+  SaveFieldItem,
+  SaveFieldsResponse,
   SourceDetail,
   StatusResponse,
   UnlockVaultResponse,
@@ -36,6 +40,14 @@ export const unlockVault = (password: string) =>
   call<UnlockVaultResponse>("POST", "/vault/unlock", { body: { password } });
 export const lockVault = () => call<unknown>("POST", "/vault/lock", { body: {} });
 
+// B. 개인정보 항목
+export const listProfileFields = (reveal = false, keys?: string[]) =>
+  call<ProfileList>("GET", "/profile/fields", { query: { reveal, keys: keys?.join(",") } });
+export const saveProfileFields = (items: SaveFieldItem[]) =>
+  call<SaveFieldsResponse>("PUT", "/profile/fields", { body: { items } });
+export const deleteProfileField = (fieldId: string, revision: number) =>
+  call<unknown>("DELETE", `/profile/fields/${seg(fieldId)}`, { query: { revision } });
+
 // B. 내 자료
 export const listDocuments = (cursor?: string, inTrash = false) =>
   call<DocumentList>("GET", "/vault/documents", { query: { limit: 100, cursor, inTrash } });
@@ -47,6 +59,15 @@ export const restoreDocument = (documentId: string, currentVersion: number) =>
   call<{ documentId: string; restored: boolean }>("POST", `/vault/documents/${seg(documentId)}/restore`, {
     body: { currentVersion },
   });
+/** B-07 새 버전. 파일은 Main이 고르게 한다. 취소하면 null */
+export async function addDocumentVersion(
+  documentId: string,
+  currentVersion: number,
+): Promise<AddVersionResponse | null> {
+  const r = await bridge().addDocumentVersion(seg(documentId), currentVersion);
+  if ("canceled" in r) return null;
+  return unwrap<AddVersionResponse>(r);
+}
 /** B-09 미리보기. 실패면 ApiFailure를 던진다. */
 export async function documentFile(documentId: string): Promise<DocumentFile> {
   const r = await bridge().documentFile(seg(documentId));

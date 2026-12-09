@@ -4,6 +4,8 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("roby", {
   request: (req: unknown) => ipcRenderer.invoke("roby:request", req),
   addDocuments: () => ipcRenderer.invoke("roby:add-documents"),
+  addDocumentVersion: (documentId: string, currentVersion: number) =>
+    ipcRenderer.invoke("roby:add-document-version", documentId, currentVersion),
   documentFile: (documentId: string, version?: number) => ipcRenderer.invoke("roby:document-file", documentId, version),
   exportDocument: (documentId: string, fileName: string) =>
     ipcRenderer.invoke("roby:export-document", documentId, fileName),

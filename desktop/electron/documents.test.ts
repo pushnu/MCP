@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDocumentForm, MAX_FILES } from "./documents";
+import { buildDocumentForm, buildSingleFileForm, DOCUMENT_EXTENSIONS, MAX_FILES } from "./documents";
 
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -27,5 +27,28 @@ describe("buildDocumentForm", () => {
     expect(() => buildDocumentForm([])).toThrow();
     const many = Array.from({ length: MAX_FILES + 1 }, (_, i) => ({ path: `/a/${i}.txt`, content: bytes }));
     expect(() => buildDocumentForm(many)).toThrow();
+  });
+});
+
+describe("buildSingleFileForm", () => {
+  it("글자 칸과 file 칸 하나를 만든다", async () => {
+    const form = buildSingleFileForm({ path: "/home/roby/이력서.docx", content: bytes }, DOCUMENT_EXTENSIONS, {
+      currentVersion: "2",
+    });
+    expect(form.get("currentVersion")).toBe("2");
+    const file = form.get("file") as File;
+    expect(file.name).toBe("이력서.docx");
+    expect(file.type).toBe("application/vnd.openxmlformats-officedocument.wordprocessingml.document");
+    expect(new Uint8Array(await file.arrayBuffer())).toEqual(bytes);
+  });
+
+  it("ICS·EML은 허용한 곳에서만 받는다", () => {
+    expect((buildSingleFileForm({ path: "/a/교육.ics", content: bytes }, ["ics"], {}).get("file") as File).type).toBe(
+      "text/calendar",
+    );
+    expect(() => buildSingleFileForm({ path: "/a/교육.ics", content: bytes }, DOCUMENT_EXTENSIONS, {})).toThrow(
+      "지원하지 않는 파일 형식입니다.",
+    );
+    expect(() => buildSingleFileForm({ path: "/a/run.exe", content: bytes }, ["exe"], {})).toThrow();
   });
 });

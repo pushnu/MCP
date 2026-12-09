@@ -12,6 +12,12 @@ const MIME_BY_EXT: Record<string, string> = {
 
 export const DOCUMENT_EXTENSIONS = Object.keys(MIME_BY_EXT).map((ext) => ext.slice(1));
 
+/** 출처 원문(C-01 *_FILE)과 ICS(G-01)에서 더 받는 형식 */
+const MORE_MIME_BY_EXT: Record<string, string> = {
+  ".eml": "message/rfc822",
+  ".ics": "text/calendar",
+};
+
 /** 한 번에 보낼 수 있는 파일 수(B-04: 1~10개). */
 export const MAX_FILES = 10;
 
@@ -42,4 +48,23 @@ export function buildDocumentForm(files: PickedFile[]): FormData {
 function titleOf(name: string, ext: string): string {
   const title = name.slice(0, name.length - ext.length).trim() || name;
   return title.slice(0, 100);
+}
+
+/**
+ * 파일 하나와 글자 칸으로 multipart 본문을 만든다(B-07 새 버전, C-01 원문 파일, G-01 ICS).
+ * 파일 칸 이름은 백엔드와 같이 "file"이다. 확장자는 allowed 안에 있어야 한다.
+ */
+export function buildSingleFileForm(
+  file: PickedFile,
+  allowed: readonly string[],
+  fields: Record<string, string>,
+): FormData {
+  const name = basename(file.path);
+  const ext = extname(name).toLowerCase();
+  const mime = MIME_BY_EXT[ext] ?? MORE_MIME_BY_EXT[ext];
+  if (!allowed.includes(ext.slice(1)) || mime === undefined) throw new Error("지원하지 않는 파일 형식입니다.");
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, value);
+  form.append("file", new Blob([file.content], { type: mime }), name);
+  return form;
 }
