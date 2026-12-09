@@ -16,3 +16,58 @@ export interface TemplateResponse {
 export interface TemplateListResponse {
   items: TemplateResponse[];
 }
+
+export type InputStatus = "READY" | "MISSING" | "EXPIRED" | "OUT_OF_SCOPE";
+export type AttachmentStatus = "READY" | "MISSING" | "EXPIRED" | "ISSUE_TOO_OLD" | "OUT_OF_SCOPE";
+export type GroupStatus = "READY" | "NOT_READY" | "CHECK_NEEDED" | "NOT_REQUIRED";
+
+export interface InputInfoItemResponse {
+  requirementId: string;
+  key: string | null;
+  label: string;
+  required: boolean;
+  status: InputStatus;
+  profileFieldId: string | null;
+  maskedValue: string | null;
+  usedInFormIds: string[];
+}
+
+export interface AttachmentItemResponse {
+  requirementId: string;
+  name: string;
+  docType: string;
+  required: boolean;
+  status: AttachmentStatus;
+  documentId: string | null;
+  documentVersion: number | null;
+  expiresAt: string | null;
+  issuedAt: string | null;
+  maxIssueAgeDays: number | null;
+}
+
+export interface PreparationGroup<T> {
+  status: GroupStatus;
+  readyCount: number;
+  missingCount: number;
+  items: T[];
+}
+
+export interface PreparationFormResponse {
+  requirementId: string | null;
+  name: string;
+  templateId: string | null;
+  status: "TO_BE_DRAFTED" | "DRAFTED" | "NO_TEMPLATE";
+  draftId: string | null;
+  inputRequirementIds: string[];
+}
+
+export interface PreparationResponse {
+  checkId: string;
+  analysisId: string;
+  overall: "READY" | "PARTIALLY_READY" | "NOT_READY";
+  inputInfo: PreparationGroup<InputInfoItemResponse>;
+  attachments: PreparationGroup<AttachmentItemResponse>;
+  forms: PreparationFormResponse[];
+  notifications: { notificationId: string; type: "MISSING_INFO" | "MISSING_ATTACHMENT"; title: string }[];
+  checkedAt: string;
+}

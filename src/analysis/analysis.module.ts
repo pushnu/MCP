@@ -30,6 +30,6 @@ import { Redactor } from "./redactor.js";
     CandidateIngestService,
     CandidateRepository,
   ],
-  exports: [CandidateIngestService],
+  exports: [CandidateIngestService, AnalysisService],
 })
 export class AnalysisModule {}

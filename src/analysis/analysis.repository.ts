@@ -47,6 +47,8 @@ export interface AnalysisRow {
   sourceRowId: number;
   status: AnalysisStatus;
   result: AnalysisResultEnvelope | null;
+  /** analyses.template_id (분석이 찾은 양식의 행 번호) */
+  templateRowId: number | null;
   errorCode: string | null;
   createdAt: number;
   completedAt: number | null;
@@ -151,7 +153,7 @@ export class AnalysisRepository {
   find(publicId: string): AnalysisRow | null {
     const r = this.db.conn
       .prepare(
-        "SELECT id, public_id, source_id, status, result_ciphertext, error_code, created_at, completed_at FROM analyses WHERE public_id = ?",
+        "SELECT id, public_id, source_id, status, template_id, result_ciphertext, error_code, created_at, completed_at FROM analyses WHERE public_id = ?",
       )
       .get(publicId) as
       | {
@@ -159,6 +161,7 @@ export class AnalysisRepository {
           public_id: string;
           source_id: number;
           status: AnalysisStatus;
+          template_id: number | null;
           result_ciphertext: Buffer | null;
           error_code: string | null;
           created_at: number;
@@ -175,6 +178,7 @@ export class AnalysisRepository {
         r.status === "SUCCEEDED" && r.result_ciphertext
           ? this.crypto.openJson<AnalysisResultEnvelope>(r.result_ciphertext, resultAad(r.public_id))
           : null,
+      templateRowId: r.template_id,
       errorCode: r.error_code,
       createdAt: r.created_at,
       completedAt: r.completed_at,

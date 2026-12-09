@@ -194,6 +194,25 @@ export class DocumentVaultService {
   }
 
   /** multipart의 metadata 문자열을 읽어 파일 수와 맞추고 항목마다 검증한다. */
+  /** D-02: 한 종류의 문서(발급일 내림차순, id 내림차순). 값은 열지 않는다. */
+  documentsOfType(
+    docType: string,
+  ): { documentId: string; version: number; issuedOn: string | null; expiresOn: string | null }[] {
+    return this.repo
+      .listByType(docType)
+      .map(({ publicId, ...rest }) => ({ documentId: toApiId("DOC", publicId), ...rest }));
+  }
+
+  /** D-02: 현재 버전의 메타데이터와 파일 암호문이 모두 열리는지. 예외를 던지지 않는다. */
+  canOpen(documentId: string): boolean {
+    try {
+      const d = this.repo.findCurrent(fromApiId("DOC", documentId));
+      return d !== null && this.repo.verifyFile(d);
+    } catch {
+      return false;
+    }
+  }
+
   parseMetadata(raw: string, fileCount: number): DocumentMetadataDto[] {
     let parsed: unknown;
     try {
