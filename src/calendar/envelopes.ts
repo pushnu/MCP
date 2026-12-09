@@ -33,3 +33,20 @@ export const candidateAad = (publicId: string, revision: number): string =>
 
 /** 짝 찾기용 제목 정규화: NFC, 소문자, 공백 제거 */
 export const normalizeTitle = (title: string): string => title.normalize("NFC").toLowerCase().replace(/\s+/g, "");
+
+/**
+ * event_candidates.last_check_ciphertext: 마지막 충돌·중복 검사(G-06) 결과.
+ * 제목은 넣지 않는다. 상세 조회(G-04)는 현재 일정·후보에서 제목을 읽는다.
+ */
+export interface LastCheckEnvelope {
+  verdict: "OK" | "DUPLICATE" | "NEEDS_CONFIRMATION" | "CONFLICT";
+  /** 초 단위 UTC */
+  checkedAt: number;
+  calendarRevision: number;
+  candidateRevision: number;
+  duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
+  conflicts: { eventId: string | null; candidateId: string | null; overlapMinutes: number }[];
+}
+
+export const lastCheckAad = (publicId: string, revision: number): string =>
+  `event_candidates|${publicId}|${revision}|last_check`;

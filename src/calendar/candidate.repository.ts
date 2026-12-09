@@ -1,0 +1,155 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { Db } from "../core/db.js";
+import { FieldCrypto } from "../core/field-crypto.js";
+import { candidateAad, lastCheckAad, type CandidateEnvelope, type LastCheckEnvelope } from "./envelopes.js";
+
+/** API 상태 → DB 상태 (002: REGISTERED = applied 또는 linked_duplicate) */
+export const DB_STATUS: Record<string, string[]> = {
+  PENDING_REVIEW: ["pending"],
+  EXCLUDED: ["dismissed"],
+  REGISTERED: ["applied", "linked_duplicate"],
+};
+
+export interface CandidateFilter {
+  dbStatuses: string[];
+  analysisUuid?: string;
+  sourceUuid?: string;
+  importUuid?: string;
+  kind?: string;
+  from?: number;
+  to?: number;
+  needsConfirmation?: boolean;
+}
+
+/** 복호화한 후보 한 행과 출처·일정의 public_id */
+export interface CandidateRow {
+  id: number;
+  publicId: string;
+  revision: number;
+  kind: string;
+  changeType: "CREATE" | "UPDATE" | "CANCEL";
+  envelope: CandidateEnvelope;
+  startUtc: number | null;
+  endUtc: number | null;
+  timeZone: string | null;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+  status: string;
+  confirmationReasons: string[];
+  lastCheck: LastCheckEnvelope | null;
+  createdAt: number;
+  analysisUuid: string | null;
+  importUuid: string | null;
+  importOrigin: string | null;
+  sourceUuid: string | null;
+  targetEventUuid: string | null;
+  resultEventUuid: string | null;
+}
+
+interface RawRow {
+  id: number;
+  public_id: string;
+  revision: number;
+  kind: string;
+  change_type: "CREATE" | "UPDATE" | "CANCEL";
+  payload_ciphertext: Buffer;
+  start_utc: number | null;
+  end_utc: number | null;
+  time_zone: string | null;
+  all_day_start_on: string | null;
+  all_day_end_on: string | null;
+  status: string;
+  confirmation_reasons: string;
+  last_check_ciphertext: Buffer | null;
+  created_at: number;
+  analysis_uuid: string | null;
+  import_uuid: string | null;
+  import_origin: string | null;
+  source_uuid: string | null;
+  target_event_uuid: string | null;
+  result_event_uuid: string | null;
+}
+
+/**
+ * 일정 후보 읽기. 출처·분석·수집 작업·일정은 public_id만 함께 읽는다(값은 열지 않는다).
+ * 후보 저장은 수집(C-04 CandidateIngestService)이 한다.
+ */
+@Injectable()
+export class CandidateRepository {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
+  ) {}
+
+  list(filter: CandidateFilter, after: [number, number] | null, limit: number): CandidateRow[] {
+    const where = [`c.status IN (SELECT value FROM json_each(?))`];
+    const params: (string | number)[] = [JSON.stringify(filter.dbStatuses)];
+    const add = (sql: string, value: string | number | undefined) => {
+      if (value === undefined) return;
+      where.push(sql);
+      params.push(value);
+    };
+    add("a.public_id = ?", filter.analysisUuid);
+    add("COALESCE(sa.public_id, si.public_id) = ?", filter.sourceUuid);
+    add("i.public_id = ?", filter.importUuid);
+    add("c.kind = ?", filter.kind);
+    // 시각 조건이 있으면 시간이 없는 후보는 나오지 않는다.
+    add("c.start_utc >= ?", filter.from);
+    add("c.start_utc <= ?", filter.to);
+    if (filter.needsConfirmation !== undefined) {
+      where.push(filter.needsConfirmation ? "c.confirmation_reasons <> '[]'" : "c.confirmation_reasons = '[]'");
+    }
+    if (after) {
+      where.push("(c.created_at < ? OR (c.created_at = ? AND c.id < ?))");
+      params.push(after[0], after[0], after[1]);
+    }
+    const rows = this.db.conn
+      .prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC, c.id DESC LIMIT ?`)
+      .all(...params, limit) as RawRow[];
+    return rows.map((r) => this.toRow(r));
+  }
+
+  private toRow(r: RawRow): CandidateRow {
+    return {
+      id: r.id,
+      publicId: r.public_id,
+      revision: r.revision,
+      kind: r.kind,
+      changeType: r.change_type,
+      envelope: this.crypto.openJson<CandidateEnvelope>(r.payload_ciphertext, candidateAad(r.public_id, r.revision)),
+      startUtc: r.start_utc,
+      endUtc: r.end_utc,
+      timeZone: r.time_zone,
+      allDayStartOn: r.all_day_start_on,
+      allDayEndOn: r.all_day_end_on,
+      status: r.status,
+      confirmationReasons: JSON.parse(r.confirmation_reasons) as string[],
+      lastCheck:
+        r.last_check_ciphertext === null
+          ? null
+          : this.crypto.openJson<LastCheckEnvelope>(r.last_check_ciphertext, lastCheckAad(r.public_id, r.revision)),
+      createdAt: r.created_at,
+      analysisUuid: r.analysis_uuid,
+      importUuid: r.import_uuid,
+      importOrigin: r.import_origin,
+      sourceUuid: r.source_uuid,
+      targetEventUuid: r.target_event_uuid,
+      resultEventUuid: r.result_event_uuid,
+    };
+  }
+}
+
+const SELECT = `
+  SELECT c.id, c.public_id, c.revision, c.kind, c.change_type, c.payload_ciphertext, c.start_utc, c.end_utc,
+         c.time_zone, c.all_day_start_on, c.all_day_end_on, c.status, c.confirmation_reasons,
+         c.last_check_ciphertext, c.created_at,
+         a.public_id AS analysis_uuid, i.public_id AS import_uuid, i.origin AS import_origin,
+         COALESCE(sa.public_id, si.public_id) AS source_uuid,
+         te.public_id AS target_event_uuid, re.public_id AS result_event_uuid
+    FROM event_candidates c
+    LEFT JOIN analyses a ON a.id = c.analysis_id
+    LEFT JOIN sources sa ON sa.id = a.source_id
+    LEFT JOIN calendar_imports i ON i.id = c.import_id
+    LEFT JOIN sources si ON si.id = i.source_id
+    LEFT JOIN calendar_events te ON te.id = c.target_event_id
+    LEFT JOIN calendar_events re ON re.id = c.result_event_id`;
