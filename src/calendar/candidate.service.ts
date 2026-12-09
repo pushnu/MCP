@@ -1,9 +1,15 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ApiError } from "../common/api-error.js";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
-import { toApiId } from "../common/ids.js";
+import { fromApiId, toApiId } from "../common/ids.js";
 import { CandidateRepository, DB_STATUS, type CandidateRow } from "./candidate.repository.js";
 import type { CandidateKind, CandidateStatus, FindCandidatesQuery } from "./dto/find-candidates.query.js";
-import type { CandidateItemResponse, CandidateListResponse, CandidateOrigin } from "./responses.js";
+import type {
+  CandidateDetailResponse,
+  CandidateItemResponse,
+  CandidateListResponse,
+  CandidateOrigin,
+} from "./responses.js";
 import { toZonedIso } from "./time.js";
 
 /** 시각 한 점인 종류. 저장은 [t, t+60초)지만 API의 end는 null이다. */
@@ -63,22 +69,109 @@ export class CandidateService {
       nextCursor: rows.length > q.limit && last ? encodeCursor([last.createdAt, last.id], cursorFilter) : null,
     };
   }
+
+  /** G-04 일정 후보 상세. diff와 충돌 제목은 저장하지 않고 지금 값으로 계산한다. */
+  get(candidateId: string): CandidateDetailResponse {
+    const r = this.repo.findOne(fromApiId("CND", candidateId));
+    if (!r) throw new ApiError(404, "NOT_FOUND", "일정 후보를 찾을 수 없습니다.");
+    const item = toItem(r);
+    const { lastCheck: _summary, createdAt, ...rest } = item;
+    return {
+      ...rest,
+      description: r.envelope.description,
+      evidence: r.envelope.evidence,
+      externalUid: r.envelope.externalUid,
+      diff: this.diff(r, item),
+      lastCheck: this.lastCheckDetail(r),
+      history: this.repo.history(r.publicId).map((h) => ({ ...h, changedAt: toIsoSeconds(h.changedAt) })),
+      createdAt,
+    };
+  }
+
+  /** UPDATE 후보: 대상 일정의 현재 값과 다른 필드만. 대상이 지워졌으면 null */
+  private diff(r: CandidateRow, item: CandidateItemResponse): CandidateDetailResponse["diff"] {
+    if (r.changeType !== "UPDATE" || r.targetEventUuid === null) return null;
+    const target = this.repo.activeEvents([r.targetEventUuid])[0];
+    if (!target) return null;
+    const times = formatTimes(
+      target.kind,
+      target.startUtc,
+      target.endUtc,
+      target.timeZone,
+      target.allDayStartOn,
+      target.allDayEndOn,
+    );
+    const before: Record<DiffField, string | boolean | null> = {
+      title: target.envelope.title,
+      start: times.start,
+      end: times.end,
+      allDay: times.allDay,
+      timeZone: target.timeZone,
+      location: target.envelope.location,
+      description: target.envelope.description,
+    };
+    const after: Record<DiffField, string | boolean | null> = {
+      title: item.title,
+      start: item.start,
+      end: item.end,
+      allDay: item.allDay,
+      timeZone: item.timeZone,
+      location: item.location,
+      description: r.envelope.description,
+    };
+    return DIFF_FIELDS.filter((f) => before[f] !== after[f]).map((field) => ({
+      field,
+      before: before[field],
+      after: after[field],
+    }));
+  }
+
+  /** 마지막 검사 결과. 충돌 상대의 제목·시각은 지금 값이고, 지워진 일정·검토가 끝난 후보는 뺀다. */
+  private lastCheckDetail(r: CandidateRow): CandidateDetailResponse["lastCheck"] {
+    const check = r.lastCheck;
+    if (!check) return null;
+    const uuid = (id: string | null, prefix: string) => (id === null ? null : id.slice(prefix.length + 1));
+    const events = new Map(
+      this.repo
+        .activeEvents(check.conflicts.flatMap((c) => uuid(c.eventId, "EVT") ?? []))
+        .map((e) => [toApiId("EVT", e.publicId), e]),
+    );
+    const candidates = new Map(
+      this.repo
+        .findPending(check.conflicts.flatMap((c) => uuid(c.candidateId, "CND") ?? []))
+        .map((c) => [toApiId("CND", c.publicId), c]),
+    );
+    const conflicts = check.conflicts.flatMap((c) => {
+      if (c.eventId !== null) {
+        const e = events.get(c.eventId);
+        if (!e) return [];
+        const t = formatTimes(e.kind, e.startUtc, e.endUtc, e.timeZone, e.allDayStartOn, e.allDayEndOn);
+        return [{ ...c, title: e.envelope.title, start: t.start, end: t.end }];
+      }
+      const other = c.candidateId === null ? undefined : candidates.get(c.candidateId);
+      if (!other) return [];
+      const t = toItem(other);
+      return [{ ...c, title: t.title, start: t.start, end: t.end }];
+    });
+    return {
+      verdict: check.verdict,
+      checkedAt: toIsoSeconds(check.checkedAt),
+      duplicates: check.duplicates,
+      conflicts: conflicts.map(({ eventId, candidateId, title, start, end, overlapMinutes }) => ({
+        eventId,
+        candidateId,
+        title,
+        start,
+        end,
+        overlapMinutes,
+      })),
+    };
+  }
 }
 
 /** 후보 한 행 → 목록 항목 (상세 G-04도 이 모양을 바탕으로 한다) */
 export function toItem(r: CandidateRow): CandidateItemResponse {
-  const allDay = r.allDayStartOn !== null;
-  const point = POINT_KINDS.has(r.kind);
-  let start: string | null = null;
-  let end: string | null = null;
-  if (allDay) {
-    // 종일은 날짜 형식. 끝 날짜는 DB처럼 다음 날(포함하지 않음)이다.
-    start = r.allDayStartOn;
-    end = point ? null : r.allDayEndOn;
-  } else if (r.startUtc !== null && r.endUtc !== null && r.timeZone !== null) {
-    start = toZonedIso(r.startUtc, r.timeZone);
-    end = point ? null : toZonedIso(r.endUtc, r.timeZone);
-  }
+  const { start, end, allDay } = formatTimes(r.kind, r.startUtc, r.endUtc, r.timeZone, r.allDayStartOn, r.allDayEndOn);
   return {
     candidateId: toApiId("CND", r.publicId),
     revision: r.revision,
@@ -117,5 +210,30 @@ function originOf(r: CandidateRow): CandidateOrigin {
     sourceId,
     analysisId: r.analysisUuid === null ? null : toApiId("ANL", r.analysisUuid),
     importId: null,
+  };
+}
+
+const DIFF_FIELDS = ["title", "start", "end", "allDay", "timeZone", "location", "description"] as const;
+type DiffField = (typeof DIFF_FIELDS)[number];
+
+/**
+ * 시각 표시: 종일은 날짜 형식(끝은 DB처럼 포함하지 않는 다음 날), 그 밖은 시간대의 ISO 8601.
+ * DEADLINE·REMINDER의 end는 null. 시간이 없으면 둘 다 null.
+ */
+export function formatTimes(
+  kind: string,
+  startUtc: number | null,
+  endUtc: number | null,
+  timeZone: string | null,
+  allDayStartOn: string | null,
+  allDayEndOn: string | null,
+): { start: string | null; end: string | null; allDay: boolean } {
+  const point = POINT_KINDS.has(kind);
+  if (allDayStartOn !== null) return { start: allDayStartOn, end: point ? null : allDayEndOn, allDay: true };
+  if (startUtc === null || endUtc === null || timeZone === null) return { start: null, end: null, allDay: false };
+  return {
+    start: toZonedIso(startUtc, timeZone),
+    end: point ? null : toZonedIso(endUtc, timeZone),
+    allDay: false,
   };
 }
