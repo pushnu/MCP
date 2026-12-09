@@ -65,3 +65,20 @@ export function toZonedIso(utc: number, tz: string): string {
   const mm = String(Math.floor((abs % 3600) / 60)).padStart(2, "0");
   return `${wall}${sign}${hh}:${mm}`;
 }
+
+/** 이 PC의 시간대 (사용자 PC의 현지 날짜를 정할 때 쓴다). */
+export function systemTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/** 초 단위 UTC → 그 시간대의 날짜 (YYYY-MM-DD). 시간대를 주지 않으면 이 PC의 시간대 */
+export function localDate(utc: number, tz: string = systemTimeZone()): string {
+  return toZonedIso(utc, tz).slice(0, 10);
+}
+
+/** YYYY-MM-DD 날짜에 일수를 더한다 (음수면 뺀다). */
+export function addDays(date: string, days: number): string {
+  const d = new Date(`${date}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
