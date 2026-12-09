@@ -7,6 +7,7 @@ import { CoreModule, type CoreOptions } from "./core/core.module.js";
 import { DocumentVaultModule } from "./document-vault/document-vault.module.js";
 import { NotificationModule } from "./notification/notification.module.js";
 import { ProfileModule } from "./profile/profile.module.js";
+import { SourceModule } from "./source/source.module.js";
 import { SystemModule } from "./system/system.module.js";
 import { VaultModule } from "./vault/vault.module.js";
 
@@ -25,6 +26,7 @@ export class AppModule {
         VaultModule,
         ProfileModule,
         DocumentVaultModule,
+        SourceModule,
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.
