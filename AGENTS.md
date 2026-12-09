@@ -7,7 +7,7 @@ RObY(로비) 로컬 백엔드 저장소다. AI 작업자는 이 파일을 가장
 - Windows PC 앱 RObY의 로컬 백엔드. 호출 순서: React 화면 → Electron preload/IPC → Electron Main → 이 NestJS(`127.0.0.1`, 무작위 포트).
 - NestJS 12(ESM) + TypeScript 6 strict + better-sqlite3(ORM 없음) + Vitest. Node 24.
 - 개인정보는 칸 단위 AES-256-GCM으로 암호화해 SQLite에 저장한다.
-- 기반 코드(공통 코드, 마이그레이션, 전역 서비스, 시작·종료)는 이미 있다. 남은 일은 기능 44개다.
+- 기반 코드(공통 코드, 마이그레이션, 전역 서비스, 시작·종료)는 이미 있다. 기능은 44개에 화면 구현 중 보충한 4개(B-09~B-11, G-07)를 더해 48개다.
 
 ## 명령
 
