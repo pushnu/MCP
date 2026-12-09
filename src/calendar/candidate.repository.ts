@@ -296,6 +296,27 @@ export class CandidateRepository {
       .run(this.crypto.sealJson(check, lastCheckAad(publicId, revision)), id, revision);
   }
 
+  /** G-07: 직접 쓴 일정의 출처(calendar_sources kind 'api', source_key 'manual'). 없으면 만든다. Db.tx 안에서 부른다. */
+  manualSourceId(): number {
+    const c = this.db.conn;
+    c.prepare(
+      "INSERT INTO calendar_sources(kind, source_key) VALUES ('api', 'manual') ON CONFLICT(kind, source_key) DO NOTHING",
+    ).run();
+    return (
+      c.prepare("SELECT id FROM calendar_sources WHERE kind = 'api' AND source_key = 'manual'").get() as { id: number }
+    ).id;
+  }
+
+  /** G-07: 직접 만든 후보의 첫 이력은 사용자가 쓴 것이다. 수집 저장은 SYSTEM으로 적는다. Db.tx 안에서 부른다. */
+  markCreatedByUser(uuid: string): void {
+    this.db.conn
+      .prepare(
+        `UPDATE event_candidate_history SET changed_by = 'USER'
+          WHERE revision = 1 AND candidate_id = (SELECT id FROM event_candidates WHERE public_id = ?)`,
+      )
+      .run(uuid);
+  }
+
   /** 후보가 그 출처 항목의 최신 버전(calendar_source_items.latest_version_key)인지 */
   isLatestVersion(id: number): boolean {
     const r = this.db.conn

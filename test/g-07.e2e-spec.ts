@@ -53,7 +53,7 @@ describe("G-07 일정 후보 직접 만들기", () => {
       externalUid: null,
       diff: null,
       lastCheck: null,
-      history: [],
+      history: [{ revision: 1, changedBy: "USER", changedAt: iso(t.clock.now()) }],
       createdAt: iso(t.clock.now()),
     });
     const detail = await http().get(`${URL}/${res.body.candidateId}`).set(AUTH);

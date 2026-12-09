@@ -4,6 +4,7 @@ import { CandidateService } from "./candidate.service.js";
 import { FindCandidatesQuery } from "./dto/find-candidates.query.js";
 import { CandidateQuery } from "./dto/candidate.query.js";
 import { CheckCandidatesDto } from "./dto/check-candidates.dto.js";
+import { CreateCandidateDto } from "./dto/create-candidate.dto.js";
 import { UpdateCandidateDto } from "./dto/update-candidate.dto.js";
 import type {
   CheckResponse,
@@ -23,6 +24,12 @@ export class CandidateController {
   @Get("event-candidates")
   find(@Query() q: FindCandidatesQuery): CandidateListResponse {
     return this.candidates.find(q);
+  }
+
+  /** G-07 일정 후보 직접 만들기 */
+  @Post("event-candidates")
+  create(@Body() dto: CreateCandidateDto, @Query() _query: CandidateQuery): CandidateDetailResponse {
+    return this.candidates.create(dto);
   }
 
   /** G-06 일정 충돌·중복 확인. "checks"가 :candidateId로 잡히지 않도록 상세보다 먼저 둔다. */

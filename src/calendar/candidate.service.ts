@@ -1,4 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { CandidateIngestService } from "../analysis/candidate-ingest.service.js";
 import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
 import { ApiError } from "../common/api-error.js";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
@@ -6,6 +8,7 @@ import { fromApiId, toApiId } from "../common/ids.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { CandidateRepository, DB_STATUS, type CandidateRow } from "./candidate.repository.js";
+import type { CreateCandidateDto } from "./dto/create-candidate.dto.js";
 import type { CandidateKind, CandidateStatus, FindCandidatesQuery } from "./dto/find-candidates.query.js";
 import type { UpdateCandidateDto } from "./dto/update-candidate.dto.js";
 import type {
@@ -41,6 +44,7 @@ export class CandidateService {
     @Inject(Db) private readonly db: Db,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
+    @Inject(CandidateIngestService) private readonly ingest: CandidateIngestService,
   ) {}
 
   /** G-03 일정 후보 목록. MCP list_event_candidates도 이 함수를 부른다. 최신순(created_at, id 내림차순) */
@@ -96,6 +100,43 @@ export class CandidateService {
       history: this.repo.history(r.publicId).map((h) => ({ ...h, changedAt: toIsoSeconds(h.changedAt) })),
       createdAt,
     };
+  }
+
+  /**
+   * G-07 일정 후보 직접 만들기. 직접 쓴 값이라 확인 필요 사유와 근거가 없다.
+   * manual 출처의 새 항목 하나가 후보 하나다(같은 내용도 합치지 않는다). 등록은 다른 후보처럼 승인을 거친다.
+   */
+  create(dto: CreateCandidateDto): CandidateDetailResponse {
+    const kind = dto.kind ?? "EVENT";
+    const time = toDbTime({ kind, allDay: dto.allDay, start: dto.start, end: dto.end ?? null, timeZone: dto.timeZone });
+    const candidateId = this.db.tx(() => {
+      const result = this.ingest.ingest(
+        [
+          {
+            itemKey: randomUUID(),
+            kind,
+            changeType: "CREATE",
+            envelope: {
+              title: dto.title,
+              location: emptyToNull(dto.location ?? null),
+              description: emptyToNull(dto.description ?? null),
+              evidence: [],
+              externalUid: null,
+              excludeReason: null,
+            },
+            ...time,
+            targetEventId: null,
+            baseEventRevision: null,
+            confirmationReasons: [],
+          },
+        ],
+        { calendarSourceId: this.repo.manualSourceId(), analysisRowId: null, importRowId: null, now: this.clock.now() },
+      );
+      const created = result.candidateIds[0]!;
+      this.repo.markCreatedByUser(created);
+      return created;
+    });
+    return this.get(toApiId("CND", candidateId));
   }
 
   /**
@@ -288,6 +329,10 @@ export function toItem(r: CandidateRow): CandidateItemResponse {
 }
 
 function originOf(r: CandidateRow): CandidateOrigin {
+  // 분석도 수집도 아니면 사용자가 직접 만든 후보(G-07)다.
+  if (r.importUuid === null && r.analysisUuid === null) {
+    return { type: "MANUAL", sourceId: null, analysisId: null, importId: null };
+  }
   const sourceId = r.sourceUuid === null ? null : toApiId("SRC", r.sourceUuid);
   if (r.importUuid !== null) {
     return {
