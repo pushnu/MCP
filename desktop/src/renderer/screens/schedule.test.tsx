@@ -61,4 +61,16 @@ describe("월간 달력", () => {
     expect(await screen.findByRole("button", { name: "2026-12-16 직무교육 일정 보기" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "2026-12-16 직무교육 검토 대기 일정 보기" })).toBeTruthy();
   });
+
+  it("칸에서 잘린 제목은 마우스를 올리면 전부 보인다", async () => {
+    installFakeBridge({
+      handler: (req) => (req.path === "/calendar/events" ? ok({ items: [event], nextCursor: null }) : undefined),
+    });
+    render(
+      <AppContext.Provider value={{ go: vi.fn(), savedCandidateIds: [] } as unknown as AppState}>
+        <ScheduleScreen />
+      </AppContext.Provider>,
+    );
+    expect((await screen.findByTitle("직무교육")).textContent).toBe("직무교육");
+  });
 });

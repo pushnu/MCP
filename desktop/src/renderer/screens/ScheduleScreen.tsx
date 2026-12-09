@@ -170,7 +170,7 @@ export function ScheduleScreen() {
                 {(entriesByDay.get(cell.key) ?? []).map((e) => (
                   <div className="cal-entry" key={e.key}>
                     <div className={`cal-chip ${e.kind}`}>
-                      <span>{e.title}</span>
+                      <span title={e.title}>{e.title}</span>
                       {e.kind !== "event" && <span className="cal-chip-tag">검토 대기</span>}
                     </div>
                     <button

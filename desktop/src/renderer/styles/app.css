@@ -1042,3 +1042,8 @@ h3 {
   align-items: center;
   gap: 8px;
 }
+
+/* 창을 열 때 창 자체로 옮긴 포커스에는 테두리를 그리지 않는다(안의 버튼·입력칸은 그대로 보인다). */
+.modal:focus {
+  outline: none;
+}
