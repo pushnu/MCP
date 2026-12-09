@@ -21,6 +21,8 @@ export interface SourceEnvelope {
   mimeType: string | null;
   /** MAIL_GMAIL만 (F-06) */
   gmail?: { messageId: string; threadId: string } | null;
+  /** ICS URL 수집(G-01)의 주소. 구독 토큰이 들어 있을 수 있어 여기(암호문)에만 둔다. */
+  calendarUrl?: string | null;
 }
 
 export interface SourceBlockRow {
@@ -202,6 +204,63 @@ export class SourceRepository {
       )
       .get(hmac) as SourceRaw | undefined;
     return row ? this.toRecord(row) : null;
+  }
+
+  /**
+   * 일정 수집(G-01·G-02)용 출처. calendar_sources 하나에 sources 행 하나만 둔다. Db.tx 안에서 부른다.
+   * content_hmac은 종류와 source_key의 HMAC이다(본문이 없다).
+   */
+  ensureCalendarSource(s: {
+    sourceType: "ICS" | "GOOGLE_CALENDAR";
+    kind: "ics" | "api";
+    sourceKey: string;
+    contentHmac: Buffer;
+    envelope: SourceEnvelope;
+    now: number;
+  }): { sourceRowId: number; publicId: string; calendarSourceId: number } {
+    const c = this.db.conn;
+    c.prepare("INSERT INTO calendar_sources(kind, source_key) VALUES (?, ?) ON CONFLICT DO NOTHING").run(
+      s.kind,
+      s.sourceKey,
+    );
+    const calendar = c
+      .prepare("SELECT id FROM calendar_sources WHERE kind = ? AND source_key = ?")
+      .get(s.kind, s.sourceKey) as { id: number };
+    const existing = c
+      .prepare("SELECT id, public_id FROM sources WHERE calendar_source_id = ? AND source_type = ?")
+      .get(calendar.id, s.sourceType) as { id: number; public_id: string } | undefined;
+    if (existing) {
+      // 주소 등 메타데이터는 최신 값으로 바꿔 둔다.
+      c.prepare("UPDATE sources SET metadata_ciphertext = ? WHERE id = ?").run(
+        this.crypto.sealJson(s.envelope, sourceAad(existing.public_id)),
+        existing.id,
+      );
+      return { sourceRowId: existing.id, publicId: existing.public_id, calendarSourceId: calendar.id };
+    }
+    const publicId = randomUUID();
+    const { lastInsertRowid } = c
+      .prepare(
+        `INSERT INTO sources(public_id, source_type, calendar_source_id, metadata_ciphertext, content_hmac, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        publicId,
+        s.sourceType,
+        calendar.id,
+        this.crypto.sealJson(s.envelope, sourceAad(publicId)),
+        s.contentHmac,
+        s.now,
+      );
+    return { sourceRowId: Number(lastInsertRowid), publicId, calendarSourceId: calendar.id };
+  }
+
+  /** 첨부 내용(복호화). 아직 가져오지 않았으면 null */
+  attachmentContent(publicId: string): Buffer | null {
+    const r = this.db.conn
+      .prepare("SELECT content_ciphertext FROM source_attachments WHERE public_id = ?")
+      .get(publicId) as { content_ciphertext: Buffer | null } | undefined;
+    if (!r?.content_ciphertext) return null;
+    return this.crypto.open(r.content_ciphertext, attachmentContentAad(publicId));
   }
 
   /** 첨부 내용을 암호화해 저장한다. 이미 있으면 그대로 둔다. Db.tx 안에서 부른다. */
