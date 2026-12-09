@@ -288,6 +288,17 @@ export interface DocumentItem {
   trashedAt: string | null;
 }
 
+/** B-06 */
+export interface DocumentDetail extends Omit<DocumentItem, "sizeBytes"> {
+  issuedAt: string | null;
+  expiresAt: string | null;
+  tags: string[];
+  integrity: "OK" | "FAILED" | "NOT_CHECKED";
+  versions: { version: number; sizeBytes: number; note: string | null; createdAt: string }[];
+  linkedProfileFieldIds: string[];
+  createdAt: string;
+}
+
 export interface DocumentList {
   items: DocumentItem[];
   nextCursor: string | null;

@@ -17,6 +17,7 @@ import type {
   CreateDraftResponse,
   CreateSourceResponse,
   DecisionResponse,
+  DocumentDetail,
   DocumentList,
   DraftDetail,
   EventItem,
@@ -61,6 +62,8 @@ export const deleteProfileField = (fieldId: string, revision: number) =>
 // B. 내 자료
 export const listDocuments = (cursor?: string, inTrash = false) =>
   call<DocumentList>("GET", "/vault/documents", { query: { limit: 100, cursor, inTrash } });
+export const getDocument = (documentId: string) =>
+  call<DocumentDetail>("GET", `/vault/documents/${seg(documentId)}`, { query: { verify: true } });
 export const trashDocument = (documentId: string, currentVersion: number) =>
   call<{ documentId: string; trashedAt: string }>("POST", `/vault/documents/${seg(documentId)}/trash`, {
     body: { currentVersion },

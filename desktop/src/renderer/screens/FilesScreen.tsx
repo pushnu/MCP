@@ -4,6 +4,7 @@ import { addDocuments, addDocumentVersion, exportDocument, listDocuments, trashD
 import type { DocumentItem } from "../api/types";
 import { useApp } from "../app-state";
 import { Button } from "../components/Button";
+import { DocumentInfo } from "../components/DocumentInfo";
 import { DocumentPreview } from "../components/DocumentPreview";
 import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/PageHeader";
@@ -25,7 +26,7 @@ export async function loadAllDocuments(inTrash = false): Promise<DocumentItem[]>
 
 /**
  * Figma "내 자료 · 보관한 파일": 목록(B-05) · 파일 추가(B-04) · 미리보기·내보내기(B-09) · 휴지통으로 옮기기(B-10).
- * Figma에 없는 새 버전(B-07)과 개인정보 항목(B-01~B-03)은 같은 모양으로 더했다.
+ * Figma에 없는 정보(B-06), 새 버전(B-07), 개인정보 항목(B-01~B-03)은 같은 모양으로 더했다.
  */
 export function FilesScreen() {
   const { go } = useApp();
@@ -34,6 +35,7 @@ export function FilesScreen() {
   const [info, setInfo] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [previewing, setPreviewing] = useState<DocumentItem | null>(null);
+  const [inspecting, setInspecting] = useState<DocumentItem | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -136,6 +138,7 @@ export function FilesScreen() {
               </div>
               <div className="actions">
                 <Button onClick={() => setPreviewing(d)}>미리보기</Button>
+                <Button onClick={() => setInspecting(d)}>정보</Button>
                 <Button onClick={() => void exportFile(d)}>내보내기</Button>
                 <Button onClick={() => void newVersion(d)}>새 버전</Button>
                 <Button onClick={() => void moveToTrash(d)}>휴지통으로 옮기기</Button>
@@ -145,6 +148,7 @@ export function FilesScreen() {
         ))}
       </section>
       <ProfileCard />
+      {inspecting !== null && <DocumentInfo doc={inspecting} onClose={() => setInspecting(null)} />}
       {previewing !== null && (
         <DocumentPreview doc={previewing} onClose={() => setPreviewing(null)} onExport={(d) => void exportFile(d)} />
       )}

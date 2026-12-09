@@ -1020,3 +1020,25 @@ h3 {
   align-items: center;
   gap: 8px;
 }
+
+/* 내 자료 · 문서 정보(B-06)의 버전 이력 */
+.version-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.version-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.version-row .row-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
