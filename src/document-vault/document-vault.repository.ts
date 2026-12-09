@@ -199,6 +199,28 @@ export class DocumentVaultRepository {
     }));
   }
 
+  /** 현재 파일을 연다. 열리지 않으면 422 INTEGRITY_FAILED */
+  openFile(d: DocumentCurrent): Buffer {
+    return this.crypto.open(d.fileCiphertext, documentAad(d.publicId, d.currentVersion, "file"));
+  }
+
+  /** 이전 버전 하나의 파일과 봉투. 없으면 null. 열리지 않으면 422 INTEGRITY_FAILED */
+  openPreviousVersion(d: DocumentCurrent, version: number): { content: Buffer; envelope: DocumentEnvelope } | null {
+    const r = this.db.conn
+      .prepare(
+        "SELECT file_ciphertext, metadata_ciphertext FROM document_versions WHERE document_id = ? AND version = ?",
+      )
+      .get(d.id, version) as { file_ciphertext: Buffer; metadata_ciphertext: Buffer } | undefined;
+    if (!r) return null;
+    return {
+      content: this.crypto.open(r.file_ciphertext, documentAad(d.publicId, version, "file")),
+      envelope: this.crypto.openJson<DocumentEnvelope>(
+        r.metadata_ciphertext,
+        documentAad(d.publicId, version, "metadata"),
+      ),
+    };
+  }
+
   /** 현재 파일의 HMAC 지문이 같은 문서. 없으면 null */
   findByHmac(hmac: Buffer): { publicId: string; version: number } | null {
     const row = this.db.conn

@@ -9,11 +9,13 @@ import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
 import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
+import { AuditService } from "../audit/audit.service.js";
 import { ProfileService } from "../profile/profile.service.js";
 import { DocumentVaultRepository, type DocumentListRow } from "./document-vault.repository.js";
 import type { AddVersionDto } from "./dto/add-version.dto.js";
 import { DocumentMetadataDto } from "./dto/document-metadata.dto.js";
 import type { FindDocumentsQuery } from "./dto/find-documents.query.js";
+import type { FilePurpose } from "./dto/get-document-file.query.js";
 import { cleanFileName, detectFileType, MIME_TYPES } from "./file-type.js";
 import type {
   AddVersionResponse,
@@ -29,6 +31,14 @@ import type {
 export interface IncomingFile {
   originalname: string;
   buffer: Buffer;
+}
+
+/** B-09가 내려줄 파일 */
+export interface DocumentFile {
+  content: Buffer;
+  fileName: string;
+  mimeType: string;
+  version: number;
 }
 
 /** keyword 검색 때 한 번에 읽어 여는 행 수 */
@@ -52,6 +62,7 @@ export class DocumentVaultService {
     @Inject(AfterCommit) private readonly afterCommit: AfterCommit,
     @Inject(ProfileService) private readonly profile: ProfileService,
     @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   /** B-05 보관 문서 목록 조회 */
@@ -126,6 +137,47 @@ export class DocumentVaultService {
       createdAt: toIsoSeconds(d.createdAt),
       updatedAt: toIsoSeconds(d.updatedAt),
     };
+  }
+
+  /**
+   * B-09 보관 문서 파일 받기. version이 없으면 현재 버전.
+   * 내보내기(EXPORT)는 보관함 밖에 평문 사본이 생기므로 기록을 남긴다. 파일 이름·내용은 기록하지 않는다.
+   */
+  file(documentId: string, version: number | undefined, purpose: FilePurpose): DocumentFile {
+    const d = this.repo.findCurrent(fromApiId("DOC", documentId));
+    if (!d) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+    const wanted = version ?? d.currentVersion;
+    let file: DocumentFile;
+    if (wanted === d.currentVersion) {
+      file = {
+        content: this.repo.openFile(d),
+        fileName: d.envelope.fileName,
+        mimeType: d.envelope.mimeType,
+        version: wanted,
+      };
+    } else {
+      const old = wanted < d.currentVersion ? this.repo.openPreviousVersion(d, wanted) : null;
+      if (!old) throw new ApiError(404, "NOT_FOUND", "요청한 버전을 찾을 수 없습니다.");
+      file = {
+        content: old.content,
+        fileName: old.envelope.fileName,
+        mimeType: old.envelope.mimeType,
+        version: wanted,
+      };
+    }
+    if (purpose === "EXPORT") {
+      this.db.tx(() =>
+        this.audit.write({
+          actor: "USER",
+          channel: "HTTP",
+          action: "DOCUMENT_EXPORTED",
+          result: "SUCCEEDED",
+          targetType: "DOCUMENT",
+          targetId: toApiId("DOC", d.publicId),
+        }),
+      );
+    }
+    return file;
   }
 
   /** B-07 보관 문서 새 버전 등록. 이전 버전은 암호문 그대로 document_versions로 옮긴다. */
