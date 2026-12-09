@@ -10,6 +10,7 @@ import { ComposeScreen } from "./screens/ComposeScreen";
 import { FilesScreen } from "./screens/FilesScreen";
 import { FindScheduleScreen } from "./screens/FindScheduleScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
+import { PrepareScreen } from "./screens/PrepareScreen";
 import { ScheduleScreen } from "./screens/ScheduleScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { TrashScreen } from "./screens/TrashScreen";
@@ -107,6 +108,8 @@ function Screen({ route }: { route: Route }) {
           candidateId={route.candidateId}
         />
       );
+    case "prepare":
+      return <PrepareScreen key={route.analysisId} analysisId={route.analysisId} sourceTitle={route.sourceTitle} />;
     case "schedule":
       return <ScheduleScreen />;
     case "compose":

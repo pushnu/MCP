@@ -14,11 +14,15 @@ import type {
   CreateAnalysisResponse,
   CreateDocumentsResponse,
   CreateEventsResponse,
+  CreateDraftResponse,
   CreateSourceResponse,
   DecisionResponse,
   DocumentList,
+  DraftDetail,
   EventList,
   IcsImportResponse,
+  PreparationResponse,
+  TemplateItem,
   ImportMailResponse,
   ImportResponse,
   MailList,
@@ -188,9 +192,26 @@ export const createCandidate = (body: Record<string, unknown>) =>
 export const checkCandidates = (candidateIds: string[]) =>
   call<CheckResponse>("POST", "/event-candidates/checks", { body: { candidateIds } });
 
+// D. 서류 준비·초안
+export const listTemplates = () => call<{ items: TemplateItem[] }>("GET", "/templates");
+export const checkPreparation = (
+  analysisId: string,
+  body: { templateId?: string; scope: { profileCategories: string[]; documentTypes: string[] } },
+) => call<PreparationResponse>("POST", `/analyses/${seg(analysisId)}/preparation`, { body });
+export const createDraft = (approvalId: string, operationId: string) =>
+  call<CreateDraftResponse>("POST", "/drafts", { body: { approvalId, operationId } });
+export const getDraft = (draftId: string, reveal = false) =>
+  call<DraftDetail>("GET", `/drafts/${seg(draftId)}`, { query: { reveal } });
+/** D-05. 저장 위치는 Main이 고른다. 취소하면 null */
+export async function exportDraft(draftId: string, fileName: string): Promise<{ fileName: string } | null> {
+  const r = await bridge().exportDraft(draftId, fileName);
+  if ("canceled" in r) return null;
+  return unwrap<{ fileName: string }>(r);
+}
+
 // E. 승인 (신뢰 화면에서만 부른다)
 export const createApproval = (body: {
-  actionType: "CALENDAR_CREATE" | "CALENDAR_DELETE";
+  actionType: "DOCUMENT_DRAFT" | "CALENDAR_CREATE" | "CALENDAR_DELETE";
   purpose: string;
   analysisId?: string | null;
   target: Record<string, unknown>;

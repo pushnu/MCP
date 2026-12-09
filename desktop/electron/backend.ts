@@ -126,10 +126,14 @@ export async function downloadFromBackend(
   req: ApiRequest,
   fetchImpl: typeof fetch = fetch,
 ): Promise<FileResult> {
-  const res = await fetchImpl(buildApiUrl(conn.port, req), {
-    method: req.method,
-    headers: { Authorization: `Bearer ${conn.token}` },
-  });
+  const headers: Record<string, string> = { Authorization: `Bearer ${conn.token}` };
+  let body: string | undefined;
+  // D-05처럼 POST로 받는 파일은 확인 값을 JSON 본문에 담는다.
+  if (req.body !== undefined && req.method !== "GET") {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(req.body);
+  }
+  const res = await fetchImpl(buildApiUrl(conn.port, req), { method: req.method, headers, body });
   if (!res.ok) return { ok: false, status: res.status, body: await readBody(res) };
   return {
     ok: true,

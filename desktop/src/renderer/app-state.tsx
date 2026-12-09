@@ -5,6 +5,8 @@ export type Route =
   | { name: "work" }
   /** 메일에서 일정 찾기. candidateId가 있으면 그 후보를 바로 연다("열고 수정"). */
   | { name: "findSchedule"; sourceId: string | null; candidateId?: string }
+  /** 분석한 메일로 서류 준비 상태를 보고 초안을 만든다(D-01~D-05). */
+  | { name: "prepare"; analysisId: string; sourceTitle: string }
   | { name: "schedule" }
   | { name: "compose"; date: string }
   | { name: "files" }
@@ -18,6 +20,7 @@ export function menuOf(route: Route): MenuKey {
   switch (route.name) {
     case "work":
     case "findSchedule":
+    case "prepare":
       return "work";
     case "schedule":
     case "compose":

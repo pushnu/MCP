@@ -375,3 +375,99 @@ export interface IcsImportResponse extends ImportResponse {
   candidateIds: string[];
   errors: { uid: string | null; reason: string }[];
 }
+
+/** D-01 */
+export interface TemplateItem {
+  templateId: string;
+  name: string;
+  version: number;
+  format: "DOCX";
+  fields: { fieldKey: string; label: string; required: boolean; profileKey: string | null }[];
+}
+
+export type GroupStatus = "READY" | "NOT_READY" | "CHECK_NEEDED" | "NOT_REQUIRED";
+
+export interface PreparationInputItem {
+  requirementId: string;
+  key: string | null;
+  label: string;
+  required: boolean;
+  status: "READY" | "MISSING" | "EXPIRED" | "OUT_OF_SCOPE";
+  profileFieldId: string | null;
+  maskedValue: string | null;
+  usedInFormIds: string[];
+}
+
+export interface PreparationAttachmentItem {
+  requirementId: string;
+  name: string;
+  docType: string;
+  required: boolean;
+  status: "READY" | "MISSING" | "EXPIRED" | "ISSUE_TOO_OLD" | "OUT_OF_SCOPE";
+  documentId: string | null;
+  documentVersion: number | null;
+  expiresAt: string | null;
+  issuedAt: string | null;
+  maxIssueAgeDays: number | null;
+}
+
+export interface PreparationGroup<T> {
+  status: GroupStatus;
+  readyCount: number;
+  missingCount: number;
+  items: T[];
+}
+
+/** D-02 */
+export interface PreparationResponse {
+  checkId: string;
+  analysisId: string;
+  overall: "READY" | "PARTIALLY_READY" | "NOT_READY";
+  inputInfo: PreparationGroup<PreparationInputItem>;
+  attachments: PreparationGroup<PreparationAttachmentItem>;
+  forms: {
+    requirementId: string | null;
+    name: string;
+    templateId: string | null;
+    status: "TO_BE_DRAFTED" | "DRAFTED" | "NO_TEMPLATE";
+    draftId: string | null;
+    inputRequirementIds: string[];
+  }[];
+  notifications: { notificationId: string; type: string; title: string }[];
+  checkedAt: string;
+}
+
+/** D-03 */
+export interface CreateDraftResponse {
+  draftId: string;
+  analysisId: string | null;
+  templateId: string;
+  templateVersion: number;
+  status: "CREATED";
+  filledFields: { fieldKey: string; label: string; maskedValue: string }[];
+  emptyFields: { fieldKey: string; label: string; reason: string }[];
+  approvalId: string;
+  alreadyProcessed?: boolean;
+  createdAt: string;
+}
+
+/** D-04 */
+export interface DraftDetail {
+  draftId: string;
+  analysisId: string | null;
+  approvalId: string;
+  templateId: string;
+  templateVersion: number;
+  status: "CREATED" | "EXPORTED";
+  fields: {
+    fieldKey: string;
+    label: string;
+    value: string | null;
+    masked: boolean;
+    source: { profileFieldId: string; revision: number } | null;
+  }[];
+  emptyFields: { fieldKey: string; label: string; reason: string }[];
+  missing: { type: "INPUT" | "ATTACHMENT"; requirementId: string; label: string; reason: string }[];
+  exports: { fileName: string; exportedAt: string }[];
+  createdAt: string;
+}

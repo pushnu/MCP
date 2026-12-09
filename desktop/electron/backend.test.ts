@@ -83,6 +83,19 @@ describe("unavailable", () => {
 });
 
 describe("downloadFromBackend", () => {
+  it("POST 본문은 JSON으로 보낸다(D-05)", async () => {
+    const fetchImpl = vi.fn(async () => new Response(new Uint8Array([9]), { status: 200 }));
+    const req = { method: "POST" as const, path: "/drafts/drf_1/export", body: { confirmPlaintextExport: true } };
+    await downloadFromBackend(conn, req, fetchImpl);
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe("http://127.0.0.1:5000/api/drafts/drf_1/export");
+    expect(init).toEqual({
+      method: "POST",
+      headers: { Authorization: "Bearer test-token", "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmPlaintextExport: true }),
+    });
+  });
+
   it("파일이면 바이트와 형식·이름·버전을 준다", async () => {
     const fetchImpl = vi.fn(
       async () =>
