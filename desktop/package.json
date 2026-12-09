@@ -6,17 +6,21 @@
   "license": "UNLICENSED",
   "main": "dist-electron/main.js",
   "scripts": {
-    "build:electron": "tsc -p tsconfig.electron.json",
+    "build:electron": "node -e \"require('node:fs').rmSync('dist-electron',{recursive:true,force:true})\" && tsc -p tsconfig.electron.json",
     "build:renderer": "vite build",
     "build": "npm run build:electron && npm run build:renderer",
     "start": "npm run build && electron .",
     "dev": "npm run build:electron && concurrently -k \"vite\" \"wait-on tcp:127.0.0.1:5173 && cross-env ROBY_DEV_SERVER_URL=http://127.0.0.1:5173 electron .\"",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.electron.json --noEmit",
-    "format": "prettier --write \"electron/**/*.ts\" \"src/**/*.{ts,tsx,css}\"",
-    "format:check": "prettier --check \"electron/**/*.ts\" \"src/**/*.{ts,tsx,css}\"",
+    "format": "prettier --write \"electron/**/*.ts\" \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.mjs\"",
+    "format:check": "prettier --check \"electron/**/*.ts\" \"src/**/*.{ts,tsx,css}\" \"scripts/**/*.mjs\"",
     "lint": "npm run format:check && oxlint electron/ src/",
     "test": "vitest run",
-    "check": "npm run typecheck && npm run lint && npm test"
+    "check": "npm run typecheck && npm run lint && npm test",
+    "package:prepare": "npm run build && node scripts/stage-backend.mjs",
+    "package:win": "npm run build && node scripts/stage-backend.mjs --platform win32 --arch x64 && electron-builder --win",
+    "package:linux": "npm run build && node scripts/stage-backend.mjs --platform linux --arch x64 && electron-builder --linux",
+    "smoke:package": "node scripts/smoke-backend.mjs"
   },
   "devDependencies": {
     "@fontsource/inter": "^5.3.1",
@@ -31,8 +35,10 @@
     "concurrently": "^10.1.0",
     "cross-env": "^10.1.0",
     "electron": "^45.6.2",
+    "electron-builder": "^26.18.0",
     "jsdom": "^31.0.1",
     "oxlint": "^1.97.0",
+    "pdfjs-dist": "^6.5.438",
     "prettier": "^3.10.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
@@ -42,7 +48,5 @@
     "vitest": "^4.1.12",
     "wait-on": "^9.5.1"
   },
-  "dependencies": {
-    "pdfjs-dist": "^6.5.438"
-  }
+  "author": "RObY"
 }
