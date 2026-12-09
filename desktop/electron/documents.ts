@@ -68,3 +68,10 @@ export function buildSingleFileForm(
   form.append("file", new Blob([file.content], { type: mime }), name);
   return form;
 }
+
+/** C-01 원문 파일의 제목: 확장자를 뺀 파일 이름(최대 300자) */
+export function sourceTitleOf(path: string): string {
+  const name = basename(path);
+  const title = name.slice(0, name.length - extname(name).length).trim() || name;
+  return title.slice(0, 300);
+}

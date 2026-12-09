@@ -358,3 +358,20 @@ export interface AddVersionResponse {
   invalidatedApprovals: string[];
   affectedAnalyses: string[];
 }
+
+/** C-01 */
+export interface CreateSourceResponse {
+  sourceId: string;
+  sourceType: string;
+  title: string;
+  blockCount: number;
+  alreadyExists: boolean;
+}
+
+/** G-01 (G-02 응답에 출처·오류가 더 있다) */
+export interface IcsImportResponse extends ImportResponse {
+  origin: "ICS_FILE" | "ICS_URL" | "MAIL_ATTACHMENT";
+  sourceId: string;
+  candidateIds: string[];
+  errors: { uid: string | null; reason: string }[];
+}

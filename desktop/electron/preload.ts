@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld("roby", {
   addDocuments: () => ipcRenderer.invoke("roby:add-documents"),
   addDocumentVersion: (documentId: string, currentVersion: number) =>
     ipcRenderer.invoke("roby:add-document-version", documentId, currentVersion),
+  addSourceFile: (kind: "MAIL" | "NOTICE") => ipcRenderer.invoke("roby:add-source-file", kind),
+  importIcsFile: (timeZone: string) => ipcRenderer.invoke("roby:import-ics-file", timeZone),
   documentFile: (documentId: string, version?: number) => ipcRenderer.invoke("roby:document-file", documentId, version),
   exportDocument: (documentId: string, fileName: string) =>
     ipcRenderer.invoke("roby:export-document", documentId, fileName),

@@ -601,6 +601,13 @@ h3 {
   color: var(--color-ink);
 }
 
+.textarea {
+  min-height: 180px;
+  line-height: 1.6;
+  resize: vertical;
+  font-family: inherit;
+}
+
 .select {
   padding: 9px 28px 9px 11px;
   appearance: none;
