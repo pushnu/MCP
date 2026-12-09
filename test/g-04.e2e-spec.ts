@@ -17,7 +17,7 @@ describe("G-04 일정 후보 상세 조회", () => {
   beforeEach(async () => {
     ai = new FakeAnalysisProvider();
     const result = demoAiResult();
-    result.events[1]!.location = "예시교육원 3층";
+    (result.events[1] as { location: string | null }).location = "예시교육원 3층";
     ai.analyze.mockResolvedValue(result);
     t = await createTestApp({ imports: [fakeAiModule(ai)] });
     t.unlock();
