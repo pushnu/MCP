@@ -1,0 +1,165 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { AnalysisService } from "../analysis/analysis.service.js";
+import type { DocumentDraftScope } from "../approval/approval-scope.js";
+import { AuditService } from "../audit/audit.service.js";
+import { ApiError } from "../common/api-error.js";
+import { fromApiId, toApiId } from "../common/ids.js";
+import { Clock } from "../core/clock.js";
+import { ExecutionService, type ExecutionOutcome } from "../core/execution.service.js";
+import { DocumentVaultService } from "../document-vault/document-vault.service.js";
+import { ProfileService } from "../profile/profile.service.js";
+import { DocxRenderer } from "./docx-renderer.js";
+import { DraftRepository, type DraftInputEnvelope } from "./draft.repository.js";
+import type { CreateDraftResponse, DraftEmptyField, DraftFilledField } from "./responses.js";
+import { TemplateService } from "./template.service.js";
+
+const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+
+const staleApproval = () =>
+  new ApiError(409, "STALE_APPROVAL", "승인 이후 개인정보 또는 양식이 바뀌었습니다. 다시 승인해 주세요.");
+
+/** 서류 초안(D-03). HTTP와 MCP 도구 execute_document_draft가 함께 쓴다. */
+@Injectable()
+export class DraftService {
+  constructor(
+    @Inject(ExecutionService) private readonly execution: ExecutionService,
+    @Inject(TemplateService) private readonly templates: TemplateService,
+    @Inject(ProfileService) private readonly profile: ProfileService,
+    @Inject(DocumentVaultService) private readonly vault: DocumentVaultService,
+    @Inject(AnalysisService) private readonly analyses: AnalysisService,
+    @Inject(DocxRenderer) private readonly renderer: DocxRenderer,
+    @Inject(DraftRepository) private readonly repo: DraftRepository,
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(Clock) private readonly clock: Clock,
+  ) {}
+
+  /**
+   * D-03 서류 초안 생성. 승인에 고정한 칸만 복호화해 양식에 넣고, 초안을 보관함에 암호화해 저장한다.
+   * 렌더·저장이 실패하면 500 OUTPUT_WRITE_FAILED이고 전부 되돌아가 같은 승인으로 다시 실행할 수 있다.
+   */
+  create(cmd: {
+    approvalId: string;
+    operationId: string;
+  }): ExecutionOutcome<CreateDraftResponse & { alreadyProcessed: boolean }> {
+    const approvalUuid = fromApiId("APR", cmd.approvalId);
+    const approvalId = toApiId("APR", approvalUuid);
+    try {
+      return this.execution.execute<DocumentDraftScope & { targetId?: string }, CreateDraftResponse>(
+        { approvalId: approvalUuid, operationId: cmd.operationId, actionType: "DOCUMENT_DRAFT" },
+        {
+          verify: (scope) => this.verify(scope),
+          run: (scope) => this.run(approvalUuid, approvalId, cmd.operationId, scope),
+        },
+      );
+    } catch (e) {
+      if (e instanceof ApiError && e.getStatus() !== 404) {
+        this.audit.write({
+          actor: "USER",
+          channel: "HTTP",
+          action: "DRAFT_CREATED",
+          result: e.getStatus() === 403 ? "BLOCKED" : "FAILED",
+          reasonCode: e.code,
+          approvalId,
+          operationId: cmd.operationId,
+        });
+      }
+      throw e;
+    }
+  }
+
+  /** 고정한 개인정보 revision, 문서 버전, 양식 행이 모두 지금과 같은지. 하나라도 다르면 409 */
+  private verify(scope: DocumentDraftScope): void {
+    const fieldsMatch = this.profile.revisionsMatch(
+      scope.fields.map((f) => ({ fieldId: f.profileFieldId, revision: f.revision })),
+    );
+    const documentsMatch = scope.documents.every((d) => this.vault.versionOf(d.documentId)?.version === d.version);
+    const template = this.templates.forApproval(scope.templateId);
+    if (!fieldsMatch || !documentsMatch || template.version !== scope.templateVersion) throw staleApproval();
+  }
+
+  private run(
+    approvalUuid: string,
+    approvalId: string,
+    operationId: string,
+    scope: DocumentDraftScope,
+  ): ExecutionOutcome<CreateDraftResponse> {
+    const now = this.clock.now();
+    let template: ReturnType<TemplateService["forDraft"]>;
+    try {
+      template = this.templates.forDraft(scope.templateId);
+    } catch {
+      throw outputFailed();
+    }
+    if (!template || template.version !== scope.templateVersion) throw staleApproval();
+
+    const approved = new Map(scope.fields.map((f) => [f.fieldKey, f]));
+    const input: DraftInputEnvelope = { fields: [] };
+    const values: Record<string, string> = {};
+    const filledFields: DraftFilledField[] = [];
+    const emptyFields: DraftEmptyField[] = [];
+    for (const f of template.fields) {
+      const mapping = approved.get(f.fieldKey);
+      if (!mapping) {
+        values[f.fieldKey] = "";
+        emptyFields.push({ fieldKey: f.fieldKey, label: f.label, reason: "NOT_IN_APPROVAL" });
+        continue;
+      }
+      const v = this.profile.draftValue(mapping.profileFieldId, mapping.revision);
+      if (!v) throw staleApproval();
+      values[f.fieldKey] = v.value;
+      input.fields.push({
+        fieldKey: f.fieldKey,
+        value: v.value,
+        profileFieldId: mapping.profileFieldId,
+        revision: mapping.revision,
+      });
+      filledFields.push({ fieldKey: f.fieldKey, label: f.label, maskedValue: v.maskedValue });
+    }
+
+    const publicId = randomUUID();
+    try {
+      const file = this.renderer.render(template.docx, values);
+      this.repo.insert({
+        publicId,
+        templateRowId: template.rowId,
+        analysisRowId: scope.analysisId === null ? null : this.analyses.forPreparation(scope.analysisId).rowId,
+        approvalUuid,
+        input,
+        file,
+        now,
+      });
+    } catch (e) {
+      if (e instanceof ApiError) throw e;
+      throw outputFailed();
+    }
+    const draftId = toApiId("DRF", publicId);
+    this.audit.write({
+      actor: "USER",
+      channel: "HTTP",
+      action: "DRAFT_CREATED",
+      result: "SUCCEEDED",
+      approvalId,
+      operationId,
+      targetType: "DRAFT",
+      targetId: draftId,
+      usedFields: input.fields.map((f) => f.profileFieldId),
+    });
+    return {
+      status: 201,
+      body: {
+        draftId,
+        analysisId: scope.analysisId,
+        templateId: template.templateId,
+        templateVersion: template.version,
+        status: "CREATED",
+        filledFields,
+        emptyFields,
+        approvalId,
+        createdAt: toIsoSeconds(now),
+      },
+    };
+  }
+}
+
+const outputFailed = () => new ApiError(500, "OUTPUT_WRITE_FAILED", "서류 초안을 만들거나 저장하지 못했습니다.");

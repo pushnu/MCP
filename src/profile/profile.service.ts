@@ -72,6 +72,24 @@ export class ProfileService {
     });
   }
 
+  /**
+   * D-03 실행 직전 확인: 승인에 고정한 항목 revision이 지금과 모두 같은지. 값을 열지 않는다.
+   */
+  revisionsMatch(fields: { fieldId: string; revision: number }[]): boolean {
+    return fields.every((f) => this.repo.revisionOf(f.fieldId) === f.revision);
+  }
+
+  /**
+   * D-03 초안 값: 승인에 고정한 항목만 복호화한다. 없거나 revision이 다르면 null(부르는 쪽이 409로 막는다).
+   * 값은 PC 안에서 칸에 넣는 데만 쓴다. 로그·감사·응답에는 maskedValue만 쓴다.
+   */
+  draftValue(fieldId: string, revision: number): { value: string; maskedValue: string } | null {
+    if (this.repo.revisionOf(fieldId) !== revision) return null;
+    const row = this.repo.findOne(fieldId);
+    if (!row || row.revision !== revision) return null;
+    return { value: row.envelope.value, maskedValue: maskValue(keyOf(row.code), row.envelope.value) };
+  }
+
   /** B-06: 이 문서(documents.public_id)를 근거로 한 항목 ID(fieldId)를 정해진 키 순서로 */
   fieldIdsBySourceDocument(documentUuid: string): string[] {
     return this.repo

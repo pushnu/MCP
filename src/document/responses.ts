@@ -71,3 +71,27 @@ export interface PreparationResponse {
   notifications: { notificationId: string; type: "MISSING_INFO" | "MISSING_ATTACHMENT"; title: string }[];
   checkedAt: string;
 }
+
+export interface DraftFilledField {
+  fieldKey: string;
+  label: string;
+  maskedValue: string;
+}
+
+export interface DraftEmptyField {
+  fieldKey: string;
+  label: string;
+  reason: "NOT_IN_APPROVAL";
+}
+
+export interface CreateDraftResponse {
+  draftId: string;
+  analysisId: string | null;
+  templateId: string;
+  templateVersion: number;
+  status: "CREATED";
+  filledFields: DraftFilledField[];
+  emptyFields: DraftEmptyField[];
+  approvalId: string;
+  createdAt: string;
+}
