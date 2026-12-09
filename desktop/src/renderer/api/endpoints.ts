@@ -1,0 +1,142 @@
+import { bridge } from "./bridge";
+import { call, seg, unwrap } from "./client";
+import type {
+  AnalysisResponse,
+  ApprovalResponse,
+  AuditLogList,
+  CandidateDetail,
+  CandidateList,
+  CandidateStatus,
+  CheckResponse,
+  ConnectResponse,
+  ConnectorItem,
+  CreateAnalysisResponse,
+  CreateDocumentsResponse,
+  CreateEventsResponse,
+  DecisionResponse,
+  DocumentList,
+  EventList,
+  ImportMailResponse,
+  ImportResponse,
+  MailList,
+  PreviewResponse,
+  SourceDetail,
+  StatusResponse,
+  UnlockVaultResponse,
+  UpdateCandidateResponse,
+} from "./types";
+
+export const TIME_ZONE = "Asia/Seoul";
+
+// A. 앱·보관함
+export const getStatus = () => call<StatusResponse>("GET", "/system/status");
+export const setupVault = (password: string, passwordConfirm: string) =>
+  call<unknown>("POST", "/vault/setup", { body: { password, passwordConfirm } });
+export const unlockVault = (password: string) =>
+  call<UnlockVaultResponse>("POST", "/vault/unlock", { body: { password } });
+export const lockVault = () => call<unknown>("POST", "/vault/lock", { body: {} });
+
+// B. 내 자료
+export const listDocuments = (cursor?: string) =>
+  call<DocumentList>("GET", "/vault/documents", { query: { limit: 100, cursor } });
+export const deleteDocument = (documentId: string, currentVersion: number) =>
+  call<unknown>("DELETE", `/vault/documents/${seg(documentId)}`, { query: { currentVersion } });
+/** 파일 고르기는 Main이 연다. 취소하면 null. */
+export async function addDocuments(): Promise<CreateDocumentsResponse | null> {
+  const result = await bridge().addDocuments();
+  if ("canceled" in result) return null;
+  return unwrap<CreateDocumentsResponse>(result);
+}
+
+// C. 출처·분석
+export const getSource = (sourceId: string) => call<SourceDetail>("GET", `/sources/${seg(sourceId)}`);
+export const previewAnalysis = (sourceId: string) =>
+  call<PreviewResponse>("POST", `/sources/${seg(sourceId)}/analysis-preview`, { body: { purposes: ["EVENTS"] } });
+export const createAnalysis = (sourceId: string, preview: PreviewResponse) =>
+  call<CreateAnalysisResponse>("POST", "/analyses", {
+    body: {
+      sourceId,
+      previewId: preview.previewId,
+      payloadHash: preview.payloadHash,
+      confirmTransfer: true,
+      timeZone: TIME_ZONE,
+    },
+  });
+export const getAnalysis = (analysisId: string) => call<AnalysisResponse>("GET", `/analyses/${seg(analysisId)}`);
+
+// F. Google 연결·메일
+export const listConnectors = () => call<{ items: ConnectorItem[] }>("GET", "/connectors");
+export const connectGoogle = (features: ("GMAIL_READ" | "CALENDAR_READ")[]) =>
+  call<ConnectResponse>("POST", "/connectors/google/connect", { body: { features } });
+export const disconnectGoogle = () => call<unknown>("DELETE", "/connectors/google", { body: {} });
+export const openGoogleAuth = (url: string) => bridge().openGoogleAuth(url);
+export const searchMail = (q: {
+  keywords?: string;
+  hasAttachment?: boolean;
+  scheduleOnly?: boolean;
+  cursor?: string;
+}) =>
+  call<MailList>("GET", "/mail/messages", {
+    query: {
+      keywords: q.keywords,
+      hasAttachment: q.hasAttachment,
+      scheduleOnly: q.scheduleOnly,
+      cursor: q.cursor,
+      limit: 20,
+    },
+  });
+export const importMail = (messageId: string, attachmentIds: string[] = []) =>
+  call<ImportMailResponse>("POST", `/mail/messages/${seg(messageId)}/import`, { body: { attachmentIds } });
+
+// G. 일정 수집·후보
+export const importGoogleCalendar = (timeMin: string, timeMax: string) =>
+  call<ImportResponse>("POST", "/calendar/imports/google", { body: { timeMin, timeMax } });
+export const listCandidates = (q: {
+  status?: CandidateStatus[];
+  sourceId?: string;
+  analysisId?: string;
+  from?: string;
+  to?: string;
+  cursor?: string;
+}) =>
+  call<CandidateList>("GET", "/event-candidates", {
+    query: {
+      status: q.status?.join(","),
+      sourceId: q.sourceId,
+      analysisId: q.analysisId,
+      from: q.from,
+      to: q.to,
+      cursor: q.cursor,
+      limit: 100,
+    },
+  });
+export const getCandidate = (candidateId: string) =>
+  call<CandidateDetail>("GET", `/event-candidates/${seg(candidateId)}`);
+export const updateCandidate = (candidateId: string, body: Record<string, unknown>) =>
+  call<UpdateCandidateResponse>("PATCH", `/event-candidates/${seg(candidateId)}`, { body });
+export const checkCandidates = (candidateIds: string[]) =>
+  call<CheckResponse>("POST", "/event-candidates/checks", { body: { candidateIds } });
+
+// E. 승인 (신뢰 화면에서만 부른다)
+export const createApproval = (body: {
+  actionType: "CALENDAR_CREATE" | "CALENDAR_DELETE";
+  purpose: string;
+  analysisId?: string | null;
+  target: Record<string, unknown>;
+}) => call<ApprovalResponse>("POST", "/approvals", { body });
+export const decideApproval = (approvalId: string, decision: "APPROVE" | "REJECT", scopeHash: string) =>
+  call<DecisionResponse>("POST", `/approvals/${seg(approvalId)}/decision`, { body: { decision, scopeHash } });
+
+// H. 일정
+export const listEvents = (start: string, end: string, cursor?: string) =>
+  call<EventList>("GET", "/calendar/events", { query: { start, end, cursor, limit: 100 } });
+export const createEvents = (approvalId: string, operationId: string) =>
+  call<CreateEventsResponse>("POST", "/calendar/events", { body: { approvalId, operationId } });
+export const deleteEvent = (eventId: string, approvalId: string, operationId: string) =>
+  call<unknown>("DELETE", `/calendar/events/${seg(eventId)}`, { body: { approvalId, operationId } });
+
+// I. 기록
+export const listAuditLogs = (q: { result?: "FAILED" | "BLOCKED"; from?: string; cursor?: string; limit?: number }) =>
+  call<AuditLogList>("GET", "/audit-logs", {
+    query: { result: q.result, from: q.from, cursor: q.cursor, limit: q.limit ?? 20 },
+  });

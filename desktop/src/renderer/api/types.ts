@@ -1,0 +1,314 @@
+// 백엔드 응답 타입. src/*/responses.ts(백엔드)와 같은 모양으로 화면이 쓰는 것만 옮겼다.
+// 백엔드 응답이 바뀌면 여기도 함께 고친다.
+
+export type VaultStatus = "UNINITIALIZED" | "LOCKED" | "UNLOCKED";
+export type GoogleConnectorStatus = "NOT_CONNECTED" | "CONNECTING" | "CONNECTED" | "EXPIRED" | "ERROR";
+
+/** A-01 */
+export interface StatusResponse {
+  appVersion: string;
+  vault: { initialized: boolean; status: VaultStatus; autoLockAt: string | null };
+  connectors: { google: GoogleConnectorStatus };
+  ai: { configured: boolean };
+  serverTime: string;
+}
+
+/** A-03 */
+export interface UnlockVaultResponse {
+  status: "UNLOCKED";
+  unlockedAt: string;
+  autoLockAt: string;
+}
+
+/** F-03 */
+export interface ConnectorItem {
+  connectorId: string;
+  status: GoogleConnectorStatus;
+  accountEmail: string | null;
+  grantedScopes: string[];
+  features: { gmailRead: boolean; calendarRead: boolean };
+  connectedAt: string | null;
+  lastUsedAt: string | null;
+}
+
+/** F-01 */
+export interface ConnectResponse {
+  connectorId: string;
+  status: "CONNECTING";
+  authUrl: string;
+  expiresIn: number;
+}
+
+/** F-05 */
+export interface MailItem {
+  messageId: string;
+  threadId: string;
+  subject: string;
+  from: { name: string | null; email: string | null };
+  receivedAt: string;
+  snippet: string;
+  hasAttachments: boolean;
+  hasIcs: boolean;
+  importedSourceId: string | null;
+}
+
+export interface MailList {
+  items: MailItem[];
+  nextCursor: string | null;
+  appliedQuery: string;
+}
+
+/** F-06 */
+export interface ImportMailResponse {
+  sourceId: string;
+  title: string;
+  attachments: { attachmentId: string; fileName: string; mimeType: string; imported: boolean }[];
+  icsAttachmentIds: string[];
+  alreadyExists: boolean;
+}
+
+/** C-02 */
+export interface SourceDetail {
+  sourceId: string;
+  sourceType: string;
+  title: string;
+  sender: { name: string | null; email: string | null } | null;
+  receivedAt: string | null;
+  blocks: { blockId: string; order: number; text: string }[];
+  attachments: { attachmentId: string; fileName: string; mimeType: string; sizeBytes: number; imported: boolean }[];
+  gmail: { messageId: string; threadId: string } | null;
+  analysisIds: string[];
+}
+
+/** C-03 */
+export interface PreviewResponse {
+  previewId: string;
+  provider: string;
+  model: string;
+  payload: { blocks: { blockId: string; text: string }[] };
+  redactions: { type: string; count: number }[];
+  excluded: { signature: boolean; recipients: boolean; attachments: boolean };
+  estimatedInputTokens: number;
+  payloadHash: string;
+  expiresAt: string;
+}
+
+export type AnalysisStatus = "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED";
+
+/** C-04 */
+export interface CreateAnalysisResponse {
+  analysisId: string;
+  status: AnalysisStatus;
+}
+
+/** C-05 */
+export interface AnalysisResponse {
+  analysisId: string;
+  status: AnalysisStatus;
+  sourceId: string;
+  eventCandidates: {
+    candidateId: string;
+    kind: string;
+    title: string;
+    start: string | null;
+    end: string | null;
+    needsConfirmation: boolean;
+  }[];
+  error: { code: string; message: string } | null;
+}
+
+export type CandidateKind = "DEADLINE" | "EVENT" | "REMINDER";
+export type CandidateStatus = "PENDING_REVIEW" | "EXCLUDED" | "REGISTERED";
+
+/** G-03 */
+export interface CandidateItem {
+  candidateId: string;
+  revision: number;
+  kind: CandidateKind;
+  changeType: "CREATE" | "UPDATE" | "CANCEL";
+  title: string;
+  start: string | null;
+  end: string | null;
+  allDay: boolean;
+  timeZone: string | null;
+  location: string | null;
+  status: CandidateStatus;
+  needsConfirmation: boolean;
+  confirmationReasons: string[];
+  origin: { type: "ANALYSIS" | "ICS" | "GOOGLE_CALENDAR"; sourceId: string | null; analysisId: string | null };
+  registeredEventId: string | null;
+  lastCheck: { verdict: string; checkedAt: string } | null;
+  createdAt: string;
+}
+
+export interface CandidateList {
+  items: CandidateItem[];
+  nextCursor: string | null;
+}
+
+export interface CandidateConflict {
+  eventId: string | null;
+  candidateId: string | null;
+  title: string;
+  start: string | null;
+  end: string | null;
+  overlapMinutes: number;
+}
+
+/** G-04 */
+export interface CandidateDetail extends Omit<CandidateItem, "lastCheck"> {
+  description: string | null;
+  evidence: { blockId: string; quote: string }[];
+  lastCheck: {
+    verdict: string;
+    checkedAt: string;
+    duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
+    conflicts: CandidateConflict[];
+  } | null;
+}
+
+/** G-05 */
+export interface UpdateCandidateResponse {
+  candidateId: string;
+  revision: number;
+  status: CandidateStatus;
+  needsConfirmation: boolean;
+  confirmationReasons: string[];
+}
+
+/** G-06 */
+export interface CheckResponse {
+  results: {
+    candidateId: string;
+    candidateRevision: number;
+    verdict: "OK" | "DUPLICATE" | "NEEDS_CONFIRMATION" | "CONFLICT";
+    duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
+    conflicts: CandidateConflict[];
+  }[];
+}
+
+/** H-02 */
+export interface EventItem {
+  eventId: string;
+  revision: number;
+  kind: CandidateKind;
+  title: string;
+  start: string;
+  end: string | null;
+  allDay: boolean;
+  timeZone: string;
+  location: string | null;
+  description: string | null;
+  origin: { type: "CANDIDATE" | "MANUAL"; candidateId: string | null; sourceId: string | null };
+}
+
+export interface EventList {
+  items: EventItem[];
+  calendarRevision: number;
+  nextCursor: string | null;
+}
+
+/** E-01 */
+export interface CalendarChange {
+  candidateId: string | null;
+  eventId: string | null;
+  before: EventValues | null;
+  after: EventValues | null;
+  conflictNote: string | null;
+}
+
+export interface EventValues {
+  title: string;
+  kind: string;
+  start: string | null;
+  end: string | null;
+  allDay: boolean;
+  timeZone: string | null;
+  location: string | null;
+}
+
+export interface ApprovalResponse {
+  approvalId: string;
+  status: string;
+  actionType: string;
+  purpose: string;
+  summary: {
+    usedFields: string[];
+    resources: string[];
+    output: string;
+    externalTransfer: string;
+    calendarChanges: CalendarChange[] | null;
+  };
+  scopeHash: string;
+  expiresAt: string;
+}
+
+/** E-03 */
+export interface DecisionResponse {
+  approvalId: string;
+  status: "APPROVED" | "REJECTED";
+}
+
+/** H-01 */
+export interface CreateEventsResponse {
+  approvalId: string;
+  results: {
+    candidateId: string;
+    status: "CREATED" | "SKIPPED_DUPLICATE" | "BLOCKED_CONFLICT" | "BLOCKED_STALE" | "ALREADY_REGISTERED";
+    eventId: string | null;
+    reason: string | null;
+  }[];
+  createdCount: number;
+}
+
+/** G-02 */
+export interface ImportResponse {
+  importId: string;
+  totalEvents: number;
+  createdCandidates: number;
+  updatedCandidates: number;
+  skippedDuplicates: number;
+  cancelledEvents: number;
+}
+
+/** B-05 */
+export interface DocumentItem {
+  documentId: string;
+  title: string;
+  docType: string;
+  fileName: string;
+  mimeType: string;
+  currentVersion: number;
+  sizeBytes: number;
+  updatedAt: string;
+}
+
+export interface DocumentList {
+  items: DocumentItem[];
+  nextCursor: string | null;
+}
+
+/** B-04 */
+export interface CreateDocumentsResponse {
+  results: { index: number; fileName: string; status: "STORED" | "FAILED"; error: { message: string } | null }[];
+  storedCount: number;
+  failedCount: number;
+}
+
+/** I-03 */
+export interface AuditLogItem {
+  logId: string;
+  occurredAt: string;
+  actor: "USER" | "SYSTEM" | "AI_TOOL";
+  channel: "HTTP" | "MCP";
+  action: string;
+  result: "SUCCEEDED" | "FAILED" | "BLOCKED";
+  reasonCode: string | null;
+  target: { type: string; id: string | null } | null;
+  message: string;
+}
+
+export interface AuditLogList {
+  items: AuditLogItem[];
+  nextCursor: string | null;
+}
