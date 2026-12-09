@@ -58,6 +58,33 @@ export class TemplateService {
       fields: this.templates.fields([t.id]).map((f) => ({ fieldKey: f.targetKey, fieldCode: f.fieldCode })),
     };
   }
+
+  /**
+   * D-03 초안: 양식 행과 입력 칸(첨부 제외)·칸 이름, 양식 파일. 없으면 null.
+   * 파일은 TemplateAssets에서만 읽는다(동기).
+   */
+  forDraft(templateId: string): {
+    rowId: number;
+    templateId: string;
+    version: number;
+    fields: { fieldKey: string; fieldCode: string; label: string }[];
+    docx: Buffer;
+  } | null {
+    const t = this.templates.find(fromRowId("TPL", templateId));
+    if (!t) return null;
+    const asset = this.assets.load(t.code, t.version);
+    return {
+      rowId: t.id,
+      templateId: `TPL_${t.id}`,
+      version: t.version,
+      fields: this.templates.fields([t.id]).map((f) => ({
+        fieldKey: f.targetKey,
+        fieldCode: f.fieldCode,
+        label: asset.labels[f.targetKey] ?? f.fieldLabel,
+      })),
+      docx: asset.docx,
+    };
+  }
 }
 
 /** 검색 비교용: 유니코드 정규화 후 소문자 */
