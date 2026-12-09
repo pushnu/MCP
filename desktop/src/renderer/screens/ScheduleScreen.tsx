@@ -173,7 +173,12 @@ export function ScheduleScreen() {
                       <span>{e.title}</span>
                       {e.kind !== "event" && <span className="cal-chip-tag">검토 대기</span>}
                     </div>
-                    <button type="button" className="cal-more" onClick={() => setOpen(e.item)}>
+                    <button
+                      type="button"
+                      className="cal-more"
+                      aria-label={`${cell.key} ${e.title}${e.kind === "event" ? "" : " 검토 대기"} 일정 보기`}
+                      onClick={() => setOpen(e.item)}
+                    >
                       일정 보기
                     </button>
                   </div>
