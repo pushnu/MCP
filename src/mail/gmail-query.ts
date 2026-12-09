@@ -5,8 +5,8 @@ export const SCHEDULE_KEYWORDS = "(일정 OR 마감 OR 기한 OR 참가 OR 안�
 
 /** 사용자 글을 따옴표 안에 넣는다. 따옴표·제어 문자는 지워 다른 조건을 바꾸지 못하게 한다. */
 const quoteSafe = (value: string): string =>
-  value
-    .replace(/["\u0000-\u001f\u007f]/g, " ")
+  Array.from(value, (ch) => (ch === '"' || ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f ? " " : ch))
+    .join("")
     .replace(/\s+/g, " ")
     .trim();
 
