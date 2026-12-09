@@ -39,4 +39,9 @@ export class ConnectorService {
       }),
     };
   }
+
+  /** G-02: 연결한 Google 계정 이메일(출처 키를 계정별로 나눌 때 쓴다). 없으면 null. 보관함이 풀려 있을 때만 부른다. */
+  googleAccountEmail(): string | null {
+    return this.repo.account("google")?.email ?? null;
+  }
 }
