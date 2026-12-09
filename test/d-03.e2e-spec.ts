@@ -251,7 +251,7 @@ describe("D-03 서류 초안 생성", () => {
     const approvalId = await draftApproval();
     const operationId = randomUUID();
     const [a, b] = await Promise.all([execute(approvalId, operationId), execute(approvalId, operationId)]);
-    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect([a.status, b.status].sort((x, y) => x - y)).toEqual([200, 201]);
     const again = await execute(approvalId, operationId);
     expect(again.status).toBe(200);
     const first = a.status === 201 ? a.body : b.body;
