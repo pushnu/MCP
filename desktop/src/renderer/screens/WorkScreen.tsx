@@ -260,12 +260,23 @@ export function WorkScreen() {
                 <div className="row-info">
                   <p className="card-title-sm">이 메일에서 할 일</p>
                   <p className="row-sub" style={{ fontSize: 13 }}>
-                    메일 원문을 보면서 날짜와 시간을 확인해요.
+                    메일 원문을 보면서 날짜와 시간을 확인하고, 분석한 메일은 낼 서류를 준비해요.
                   </p>
                 </div>
-                <Button variant="primary" onClick={() => go({ name: "findSchedule", sourceId: source.sourceId })}>
-                  일정 찾기
-                </Button>
+                <div className="actions">
+                  <Button
+                    onClick={() =>
+                      go({ name: "prepare", analysisId: source.analysisIds.at(-1)!, sourceTitle: source.title })
+                    }
+                    disabled={source.analysisIds.length === 0}
+                    title={source.analysisIds.length === 0 ? "일정 찾기로 메일을 분석한 뒤 쓸 수 있어요." : undefined}
+                  >
+                    서류 준비
+                  </Button>
+                  <Button variant="primary" onClick={() => go({ name: "findSchedule", sourceId: source.sourceId })}>
+                    일정 찾기
+                  </Button>
+                </div>
               </div>
             </div>
           </>

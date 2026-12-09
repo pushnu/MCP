@@ -40,6 +40,7 @@ function rejected(message: string): ApiResult {
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (v: unknown): v is string => typeof v === "string" && ID.test(v);
+const DRAFT_FILE_NAME = /^[^\\/:*?"<>|\r\n]{1,115}\.docx$/i;
 const isPositiveInt = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v > 0;
 
 const TIME_ZONE = /^[A-Za-z_]+(\/[A-Za-z0-9_+-]+){0,2}$/;
@@ -200,6 +201,38 @@ function registerIpc(): void {
         if (!("bytes" in file)) return file;
         await writeFile(picked.filePath, file.bytes);
         return { ok: true, status: 200, body: { fileName: basename(picked.filePath) } };
+      } catch {
+        return rejected("파일을 저장하지 못했습니다.");
+      }
+    },
+  );
+
+  // D-05 초안 내보내기: 저장 위치를 고른 뒤에만 평문 사본을 받는다. 화면이 경고를 보여 준 뒤에 부른다.
+  ipcMain.handle(
+    "roby:export-draft",
+    async (event, draftId: unknown, suggestedName: unknown): Promise<ApiResult | { canceled: true }> => {
+      if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+      if (!isId(draftId)) return rejected("초안 ID 형식이 아닙니다.");
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = {
+        title: "초안을 내보낼 위치",
+        defaultPath: safeFileName(suggestedName),
+        filters: [{ name: "Word 문서", extensions: ["docx"] }],
+      };
+      const picked = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (picked.canceled || picked.filePath === undefined || picked.filePath === "") return { canceled: true };
+      if (backend === null) return unavailable();
+      const target = /\.docx$/i.test(picked.filePath) ? picked.filePath : `${picked.filePath}.docx`;
+      const fileName = basename(target);
+      // 백엔드는 120자 안의 .docx 이름만 받는다. 아니면 이름을 빼고 보내 기본 이름으로 기록하게 한다.
+      const body = DRAFT_FILE_NAME.test(fileName)
+        ? { fileName, confirmPlaintextExport: true }
+        : { confirmPlaintextExport: true };
+      try {
+        const file = await downloadFromBackend(backend, { method: "POST", path: `/drafts/${draftId}/export`, body });
+        if (!("bytes" in file)) return file;
+        await writeFile(target, file.bytes);
+        return { ok: true, status: 200, body: { fileName } };
       } catch {
         return rejected("파일을 저장하지 못했습니다.");
       }

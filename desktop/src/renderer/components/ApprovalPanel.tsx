@@ -28,6 +28,18 @@ export function ApprovalPanel({
           <span className="kv-key">하는 일</span>
           <span className="kv-value">{approval.summary.output}</span>
         </div>
+        {approval.summary.usedFields.length > 0 && (
+          <div className="kv">
+            <span className="kv-key">쓰는 정보</span>
+            <span className="kv-value">{approval.summary.usedFields.join(", ")}</span>
+          </div>
+        )}
+        {approval.summary.calendarChanges === null && approval.summary.resources.length > 0 && (
+          <div className="kv">
+            <span className="kv-key">쓰는 자료</span>
+            <span className="kv-value">{approval.summary.resources.join(", ")}</span>
+          </div>
+        )}
         {changes.map((c, i) => (
           <div className="kv" key={c.candidateId ?? c.eventId ?? i}>
             <span className="kv-key">{c.after === null ? "삭제" : c.before === null ? "등록" : "변경"}</span>

@@ -92,3 +92,38 @@ export function importSummary(
 ): string {
   return `${from}에서 일정 ${r.totalEvents}개를 확인했어요. 새 후보 ${r.createdCandidates}개, 바뀐 후보 ${r.updatedCandidates}개, 중복 ${r.skippedDuplicates}개.`;
 }
+
+/** B-04 문서 종류 */
+export const DOCUMENT_TYPES = [
+  { docType: "ID_CARD", label: "신분증" },
+  { docType: "RESUME", label: "이력서" },
+  { docType: "CERTIFICATE", label: "증명서" },
+  { docType: "TRANSCRIPT", label: "성적증명서" },
+  { docType: "ASSIGNMENT", label: "과제" },
+  { docType: "PHOTO", label: "사진" },
+  { docType: "ETC", label: "기타" },
+] as const;
+
+export function docTypeLabel(docType: string): string {
+  return DOCUMENT_TYPES.find((d) => d.docType === docType)?.label ?? docType;
+}
+
+const PREP_STATUS: Record<string, string> = {
+  READY: "준비됨",
+  MISSING: "없음",
+  EXPIRED: "기한 지남",
+  ISSUE_TOO_OLD: "발급일 오래됨",
+  OUT_OF_SCOPE: "조회 범위 밖",
+  NOT_READY: "부족함",
+  CHECK_NEEDED: "확인 필요",
+  NOT_REQUIRED: "필요 없음",
+  PARTIALLY_READY: "일부 준비",
+  TO_BE_DRAFTED: "작성 예정",
+  DRAFTED: "초안 있음",
+  NO_TEMPLATE: "양식 없음",
+};
+
+/** D-02·D-04 상태 이름 */
+export function prepStatusLabel(status: string): string {
+  return PREP_STATUS[status] ?? status;
+}

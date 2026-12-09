@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld("roby", {
   documentFile: (documentId: string, version?: number) => ipcRenderer.invoke("roby:document-file", documentId, version),
   exportDocument: (documentId: string, fileName: string) =>
     ipcRenderer.invoke("roby:export-document", documentId, fileName),
+  exportDraft: (draftId: string, fileName: string) => ipcRenderer.invoke("roby:export-draft", draftId, fileName),
   openGoogleAuth: (url: string) => ipcRenderer.invoke("roby:open-google-auth", url),
   appInfo: () => ipcRenderer.invoke("roby:app-info"),
 });

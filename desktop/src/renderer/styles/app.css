@@ -669,6 +669,34 @@ h3 {
   gap: 12px;
 }
 
+.badge-warn {
+  background: #fdecea;
+  color: #a1281d;
+}
+
+.scope-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.scope-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.scope-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--color-body);
+}
+
 .badge-ok {
   background: #e3f5ea;
   color: #1f6b3a;
