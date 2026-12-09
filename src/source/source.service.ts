@@ -141,6 +141,27 @@ export class SourceService {
   }
 
   /**
+   * C-03: 분석에 보낼 수 있는 블록(복호화)과 첨부 수. 일정 수집 내부용 출처는 404
+   * 반환 값의 sourceUuid는 sources.public_id다.
+   */
+  blocksForAnalysis(sourceId: string): {
+    sourceUuid: string;
+    sourceRowId: number;
+    blocks: { blockKey: string; role: string; text: string }[];
+    attachmentCount: number;
+  } {
+    const source = this.repo.findByPublicId(fromApiId("SRC", sourceId));
+    if (!source || INTERNAL_SOURCE_TYPES.includes(source.sourceType))
+      throw new ApiError(404, "NOT_FOUND", "출처를 찾을 수 없습니다.");
+    return {
+      sourceUuid: source.publicId,
+      sourceRowId: source.id,
+      blocks: this.repo.findBlocks(source).map((b) => ({ blockKey: b.blockKey, role: b.role, text: b.text })),
+      attachmentCount: this.repo.countAttachments(source.id),
+    };
+  }
+
+  /**
    * 본문을 정규화해 블록으로 나누고 저장한다. 메일 가져오기(F-06)도 이 메서드를 쓴다.
    * 정규화한 본문의 HMAC이 같은 출처가 있으면 그 출처를 돌려준다.
    */

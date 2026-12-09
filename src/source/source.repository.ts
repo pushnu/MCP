@@ -110,6 +110,14 @@ export class SourceRepository {
     }));
   }
 
+  countAttachments(sourceId: number): number {
+    return (
+      this.db.conn.prepare("SELECT count(*) AS n FROM source_attachments WHERE source_id = ?").get(sourceId) as {
+        n: number;
+      }
+    ).n;
+  }
+
   /** 첨부 목록(등록 순). 내용은 읽지 않는다. */
   findAttachments(sourceId: number): SourceAttachmentRow[] {
     const rows = this.db.conn

@@ -62,6 +62,14 @@ export class ProfileService {
       .sort((a, b) => PROFILE_KEYS.indexOf(keyOf(a)) - PROFILE_KEYS.indexOf(keyOf(b)) || (a < b ? -1 : a > b ? 1 : 0));
   }
 
+  /**
+   * C-03 가림 사전: 저장된 항목의 키와 평문 값.
+   * 외부 전송 전 본문에서 같은 문자열을 찾는 데만 쓴다. 로그·응답에 넣지 않는다.
+   */
+  knownValues(): { key: ProfileKey; value: string }[] {
+    return this.repo.findAll({}).map((r) => ({ key: keyOf(r.code), value: r.envelope.value }));
+  }
+
   /** B-02 개인정보 항목 일괄 저장. 한 건이라도 실패하면 아무것도 저장하지 않는다. */
   save(items: SaveFieldItem[]): SaveFieldsResponse {
     this.checkBeforeTx(items);
