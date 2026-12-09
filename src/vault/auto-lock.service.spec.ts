@@ -64,6 +64,29 @@ describe("AutoLockService", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("늦추면 지금부터 처음 예약한 분 수 뒤로 다시 잡는다", () => {
+    autoLock.schedule(5);
+    vi.advanceTimersByTime(3 * 60_000);
+    clock.value += 180;
+    autoLock.extend();
+    expect(autoLock.dueAt).toBe(clock.value + 300);
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(handler).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(3 * 60_000);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it("예약이 없으면 늦추지 않는다", () => {
+    autoLock.extend();
+    expect(autoLock.dueAt).toBeNull();
+    autoLock.schedule(1);
+    autoLock.cancel();
+    autoLock.extend();
+    expect(autoLock.dueAt).toBeNull();
+    vi.advanceTimersByTime(10 * 60_000);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
   it("잠금 처리가 실패해도 예외가 밖으로 새지 않는다", async () => {
     handler.mockRejectedValueOnce(new Error("x"));
     autoLock.schedule(1);
