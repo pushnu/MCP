@@ -72,4 +72,4 @@
 | [H-04](H-04.md) | 일정 삭제 | `DELETE /api/calendar/events/{eventId}` | CalendarModule | 3단계 | [H-03 기존 일정 변경](H-03.md) | 대기 |
 | [I-01](I-01.md) | 알림 목록 조회 | `GET /api/notifications` | NotificationModule | 1단계 | 기반 작업 | 완료 |
 | [I-02](I-02.md) | 알림 읽음 처리 | `PATCH /api/notifications/{notificationId}` | NotificationModule | 3단계 | [I-01 알림 목록 조회](I-01.md) | 완료 |
-| [I-03](I-03.md) | 실행 기록 조회 | `GET /api/audit-logs` | AuditModule | 1단계 | 기반 작업 | 대기 |
+| [I-03](I-03.md) | 실행 기록 조회 | `GET /api/audit-logs` | AuditModule | 1단계 | 기반 작업 | 완료 |
