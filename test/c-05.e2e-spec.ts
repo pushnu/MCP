@@ -39,8 +39,12 @@ describe("C-05 분석 결과 조회", () => {
       )
       .get() as { id: number };
     const createdAt = t.clock.now();
+    // AI가 8초 걸린 것으로 한다.
+    ai.analyze.mockImplementation(async () => {
+      t.clock.value += 8;
+      return demoAiResult();
+    });
     const { sourceId, analysisId } = await startAnalysis(t);
-    t.clock.value += 8;
     await waitForAnalysis(t, analysisId);
     const res = await get(analysisId);
     expect(res.status).toBe(200);
