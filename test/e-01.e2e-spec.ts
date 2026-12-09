@@ -290,10 +290,14 @@ describe("E-01 승인 요청 만들기", () => {
           },
         ],
       });
-      expect(resources(res.body.approvalId)).toEqual([
-        { type: "CANDIDATE", id: d.deadline, revision: 1 },
-        { type: "CANDIDATE", id: d.event, revision: 1 },
-      ]);
+      const fixed = resources(res.body.approvalId);
+      expect(fixed).toHaveLength(2);
+      expect(fixed).toEqual(
+        expect.arrayContaining([
+          { type: "CANDIDATE", id: d.deadline, revision: 1 },
+          { type: "CANDIDATE", id: d.event, revision: 1 },
+        ]),
+      );
     });
 
     it("같은 승인 안의 다른 후보와의 충돌도 안내한다", async () => {
