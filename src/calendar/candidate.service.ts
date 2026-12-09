@@ -1,16 +1,21 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
 import { ApiError } from "../common/api-error.js";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
 import { fromApiId, toApiId } from "../common/ids.js";
+import { Clock } from "../core/clock.js";
+import { Db } from "../core/db.js";
 import { CandidateRepository, DB_STATUS, type CandidateRow } from "./candidate.repository.js";
 import type { CandidateKind, CandidateStatus, FindCandidatesQuery } from "./dto/find-candidates.query.js";
+import type { UpdateCandidateDto } from "./dto/update-candidate.dto.js";
 import type {
   CandidateDetailResponse,
   CandidateItemResponse,
   CandidateListResponse,
   CandidateOrigin,
+  UpdateCandidateResponse,
 } from "./responses.js";
-import { toZonedIso } from "./time.js";
+import { toDbTime, toZonedIso } from "./time.js";
 
 /** 시각 한 점인 종류. 저장은 [t, t+60초)지만 API의 end는 null이다. */
 export const POINT_KINDS = new Set(["DEADLINE", "REMINDER"]);
@@ -31,7 +36,12 @@ const uuidOf = (prefix: string, id: string | undefined): string | undefined =>
 
 @Injectable()
 export class CandidateService {
-  constructor(@Inject(CandidateRepository) private readonly repo: CandidateRepository) {}
+  constructor(
+    @Inject(CandidateRepository) private readonly repo: CandidateRepository,
+    @Inject(Db) private readonly db: Db,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
+  ) {}
 
   /** G-03 일정 후보 목록. MCP list_event_candidates도 이 함수를 부른다. 최신순(created_at, id 내림차순) */
   find(q: FindCandidatesQuery): CandidateListResponse {
@@ -86,6 +96,88 @@ export class CandidateService {
       history: this.repo.history(r.publicId).map((h) => ({ ...h, changedAt: toIsoSeconds(h.changedAt) })),
       createdAt,
     };
+  }
+
+  /**
+   * G-05 일정 후보 수정·제외. 보낸 필드만 합친 최종 값으로 시간을 검증한다.
+   * 저장·이력·승인 무효화는 한 트랜잭션이다.
+   */
+  update(candidateId: string, dto: UpdateCandidateDto): UpdateCandidateResponse {
+    const uuid = fromApiId("CND", candidateId);
+    const edits = EDIT_FIELDS.filter((f) => dto[f] !== undefined && !(KEEP_ON_NULL.has(f) && dto[f] === null));
+    const status = dto.status ?? undefined;
+    const reasonSent = dto.excludeReason !== undefined && dto.excludeReason !== null;
+    if (edits.length === 0 && status === undefined) throw invalid("바꿀 값을 하나 이상 보내 주세요.");
+    if (reasonSent && status !== "EXCLUDED") throw invalid("제외 사유는 상태를 EXCLUDED로 바꿀 때만 보낼 수 있습니다.");
+
+    return this.db.tx(() => {
+      const r = this.repo.findOne(uuid);
+      if (!r) throw new ApiError(404, "NOT_FOUND", "일정 후보를 찾을 수 없습니다.");
+      if (r.status === "applied" || r.status === "linked_duplicate") {
+        throw new ApiError(
+          409,
+          "CANDIDATE_ALREADY_REGISTERED",
+          "이미 등록된 후보는 수정할 수 없습니다. 일정에서 변경해 주세요.",
+        );
+      }
+      if (r.revision !== dto.revision) throw stale();
+      if (status === "PENDING_REVIEW" && r.status === "dismissed" && !this.repo.isLatestVersion(r.id)) throw stale();
+
+      const current = formatTimes(r.kind, r.startUtc, r.endUtc, r.timeZone, r.allDayStartOn, r.allDayEndOn);
+      const kind = dto.kind ?? r.kind;
+      const time = toDbTime({
+        kind,
+        allDay: dto.allDay ?? current.allDay,
+        start: dto.start !== undefined ? dto.start : current.start,
+        end: dto.end !== undefined ? dto.end : current.end,
+        timeZone: dto.timeZone !== undefined ? dto.timeZone : r.timeZone,
+      });
+
+      let reasons = r.confirmationReasons;
+      const timeSet = dto.start !== undefined || dto.timeZone !== undefined;
+      if (timeSet && time.startUtc !== null && time.timeZone !== null) {
+        reasons = reasons.filter((x) => !TIME_REASONS.has(x));
+      }
+      if (edits.length > 0) reasons = reasons.filter((x) => x !== "EVIDENCE_WEAK");
+
+      const dbStatus = status === undefined ? r.status : status === "EXCLUDED" ? "dismissed" : "pending";
+      const now = this.clock.now();
+      const envelope = {
+        ...r.envelope,
+        title: dto.title ?? r.envelope.title,
+        location: dto.location !== undefined ? emptyToNull(dto.location) : r.envelope.location,
+        description: dto.description !== undefined ? emptyToNull(dto.description) : r.envelope.description,
+        excludeReason:
+          status === "EXCLUDED"
+            ? emptyToNull(dto.excludeReason ?? null)
+            : dbStatus === "pending"
+              ? null
+              : r.envelope.excludeReason,
+      };
+      const saved = this.repo.updateByUser({
+        id: r.id,
+        publicId: r.publicId,
+        revision: r.revision,
+        kind,
+        envelope,
+        time,
+        status: dbStatus,
+        reviewedAt: dbStatus === "pending" ? null : dbStatus === r.status ? (r.reviewedAt ?? now) : now,
+        confirmationReasons: reasons,
+        now,
+      });
+      if (!saved) throw stale();
+      const invalidatedApprovals = this.invalidator.invalidate("CANDIDATE", candidateId);
+      return {
+        candidateId: toApiId("CND", r.publicId),
+        revision: r.revision + 1,
+        status: API_STATUS[dbStatus] ?? "PENDING_REVIEW",
+        needsConfirmation: reasons.length > 0,
+        confirmationReasons: reasons,
+        invalidatedApprovals,
+        updatedAt: toIsoSeconds(now),
+      };
+    });
   }
 
   /** UPDATE 후보: 대상 일정의 현재 값과 다른 필드만. 대상이 지워졌으면 null */
@@ -212,6 +304,26 @@ function originOf(r: CandidateRow): CandidateOrigin {
     importId: null,
   };
 }
+
+/** G-05에서 값을 고치는 필드(status·excludeReason 제외) */
+const EDIT_FIELDS = [
+  "title",
+  "kind",
+  "start",
+  "end",
+  "allDay",
+  "timeZone",
+  "location",
+  "description",
+] as const satisfies readonly (keyof UpdateCandidateDto)[];
+/** null이면 바꾸지 않는 필드 (DB에 null로 둘 수 없다) */
+const KEEP_ON_NULL = new Set<string>(["title", "kind", "allDay"]);
+/** 사용자가 시간·시간대를 직접 정하면 지우는 확인 사유 */
+const TIME_REASONS = new Set(["TIME_MISSING", "TIMEZONE_UNCLEAR", "DATE_AMBIGUOUS"]);
+
+const invalid = (message: string) => new ApiError(400, "VALIDATION_ERROR", message);
+const stale = () => new ApiError(409, "STALE_REVISION", "일정 후보가 이미 변경되었습니다. 다시 조회해 주세요.");
+const emptyToNull = (s: string | null): string | null => (s === null || s.trim() === "" ? null : s);
 
 const DIFF_FIELDS = ["title", "start", "end", "allDay", "timeZone", "location", "description"] as const;
 type DiffField = (typeof DIFF_FIELDS)[number];
