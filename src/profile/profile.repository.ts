@@ -27,6 +27,16 @@ export interface FieldRow {
   updatedAt: number;
 }
 
+export interface FieldWrite {
+  code: string;
+  envelope: FieldEnvelope;
+  revision: number;
+  validUntil: string | null;
+  sourceDocumentRowId: number | null;
+  /** 초 단위 UTC. confirmed_at과 updated_at에 쓴다. */
+  now: number;
+}
+
 interface RawRow {
   field_code: string;
   label: string;
@@ -50,7 +60,7 @@ export class ProfileRepository {
   ) {}
 
   /**
-   * 개인정보 항목을 읽어 봉투를 연다. FORM 분류 코드는 개인정보가 아니므로 빼고 읽는다.
+   * 개인정보 항목을 읽어 봉투를 연다. 근거 문서 ID는 documents에서 읽는다(DocumentVaultModule이 생기면 Service 호출로 바꾼다). FORM 분류 코드는 개인정보가 아니므로 빼고 읽는다.
    * keys의 CUSTOM은 'CUSTOM:' 으로 시작하는 모든 코드를 뜻한다.
    */
   findAll(filter: { category?: ProfileCategory; keys?: string[] }): FieldRow[] {
@@ -84,6 +94,86 @@ export class ProfileRepository {
       )
       .all(...params) as RawRow[];
     return rows.map((r) => this.toRow(r));
+  }
+
+  /** 항목 하나. 없거나 FORM 분류면 null */
+  findOne(code: string): FieldRow | null {
+    const row = this.db.conn
+      .prepare(
+        `SELECT f.field_code, t.label, t.category, f.value_ciphertext, f.revision, f.valid_until,
+                d.public_id AS source_public_id, f.confirmed_at, f.updated_at
+           FROM personal_fields f
+           JOIN field_types t ON t.code = f.field_code
+           LEFT JOIN documents d ON d.id = f.source_document_id
+          WHERE f.field_code = ? AND t.category <> 'FORM'`,
+      )
+      .get(code) as RawRow | undefined;
+    return row ? this.toRow(row) : null;
+  }
+
+  exists(code: string): boolean {
+    return this.db.conn.prepare("SELECT 1 FROM personal_fields WHERE field_code = ?").get(code) !== undefined;
+  }
+
+  /** 정해진 키(CUSTOM 제외)의 분류. field_types에서 읽는다. */
+  fixedCategories(): Map<string, string> {
+    const rows = this.db.conn
+      .prepare("SELECT code, category FROM field_types WHERE substr(code, 1, ?) <> ?")
+      .all(CUSTOM_PREFIX.length, CUSTOM_PREFIX) as { code: string; category: string }[];
+    return new Map(rows.map((r) => [r.code, r.category]));
+  }
+
+  /**
+   * 근거 문서의 행 번호. 없으면 null.
+   * DocumentVaultModule이 생기면 Service 호출로 바꾼다.
+   */
+  documentRowId(uuid: string): number | null {
+    const row = this.db.conn.prepare("SELECT id FROM documents WHERE public_id = ?").get(uuid) as
+      { id: number } | undefined;
+    return row?.id ?? null;
+  }
+
+  /** CUSTOM 항목마다 field_types에 코드를 하나 만든다. 사용자가 쓴 이름은 봉투 안에 둔다. */
+  insertCustomType(code: string, category: ProfileCategory): void {
+    this.db.conn
+      .prepare("INSERT INTO field_types(code, label, category) VALUES (?, '직접 입력', ?)")
+      .run(code, category);
+  }
+
+  updateCustomCategory(code: string, category: ProfileCategory): void {
+    this.db.conn.prepare("UPDATE field_types SET category = ? WHERE code = ?").run(category, code);
+  }
+
+  insert(field: FieldWrite): void {
+    this.db.conn
+      .prepare(
+        `INSERT INTO personal_fields(field_code, value_ciphertext, revision, valid_until, source_document_id,
+                                     confirmed_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(...this.writeParams(field), field.now, field.now);
+  }
+
+  update(field: FieldWrite): void {
+    this.db.conn
+      .prepare(
+        `UPDATE personal_fields
+            SET value_ciphertext = ?, revision = ?, valid_until = ?, source_document_id = ?,
+                confirmed_at = ?, updated_at = ?
+          WHERE field_code = ?`,
+      )
+      .run(...this.writeParams(field).slice(1), field.now, field.now, field.code);
+  }
+
+  /** 바뀐 것이 없을 때 사용자가 확인한 시각만 갱신한다. */
+  confirm(code: string, now: number): void {
+    this.db.conn.prepare("UPDATE personal_fields SET confirmed_at = ? WHERE field_code = ?").run(now, code);
+  }
+
+  /** [field_code, 암호문, revision, valid_until, source_document_id] */
+  private writeParams(f: FieldWrite): [string, Buffer, number, string | null, number | null] {
+    const blob = this.crypto.sealJson(f.envelope, fieldAad(f.code, f.revision));
+    return [f.code, blob, f.revision, f.validUntil, f.sourceDocumentRowId];
   }
 
   private toRow(r: RawRow): FieldRow {

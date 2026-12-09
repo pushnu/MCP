@@ -20,3 +20,15 @@ export interface FieldListResponse {
   items: FieldItem[];
   profileRevision: number;
 }
+
+/** B-02 명세의 Response 표를 그대로 옮긴 타입 */
+export interface SaveFieldsResponse {
+  items: {
+    fieldId: string;
+    key: ProfileKey;
+    revision: number;
+    result: "CREATED" | "UPDATED" | "UNCHANGED";
+  }[];
+  profileRevision: number;
+  invalidatedApprovals: string[];
+}
