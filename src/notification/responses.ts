@@ -16,3 +16,10 @@ export interface NotificationListResponse {
   unreadCount: number;
   nextCursor: string | null;
 }
+
+export interface UpdateNotificationResponse {
+  notificationId: string;
+  status: "UNREAD" | "READ";
+  readAt: string | null;
+  unreadCount: number;
+}

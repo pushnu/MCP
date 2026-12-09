@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
-import { toApiId } from "../common/ids.js";
+import { ApiError } from "../common/api-error.js";
+import { fromApiId, toApiId } from "../common/ids.js";
 import { AfterCommit } from "../core/after-commit.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
@@ -8,7 +9,9 @@ import { KeyStore } from "../core/key-store.js";
 import type { FindNotificationsQuery } from "./dto/find-notifications.query.js";
 import { NotificationRepository } from "./notification.repository.js";
 import type { NewNotification, NotificationType } from "./notification.types.js";
-import type { NotificationItemResponse, NotificationListResponse } from "./responses.js";
+import type { NotificationItemResponse, NotificationListResponse, UpdateNotificationResponse } from "./responses.js";
+
+const toIso = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
 /** 잠금 중에는 payload를 열지 않고 종류별 고정 문구만 준다. */
 export const LOCKED_TITLES: Record<NotificationType, string> = {
@@ -61,7 +64,7 @@ export class NotificationService {
         target: view.target,
         dueAt: view.dueAt,
         status: r.status,
-        createdAt: new Date(r.createdAt * 1000).toISOString().replace(".000Z", "Z"),
+        createdAt: toIso(r.createdAt),
       };
     });
     const last = page.at(-1);
@@ -70,6 +73,21 @@ export class NotificationService {
       unreadCount: this.repo.unreadCount(),
       nextCursor: rows.length > q.limit && last ? encodeCursor([last.id], filter) : null,
     };
+  }
+
+  /** I-02 읽음 처리. 암호문을 열지 않아 잠금 중에도 된다. 없거나 해제된 알림은 404 */
+  setStatus(notificationId: string, status: "READ" | "UNREAD"): UpdateNotificationResponse {
+    const uuid = fromApiId("NTF", notificationId);
+    return this.db.tx(() => {
+      const row = this.repo.setStatus(uuid, status, this.clock.now());
+      if (!row) throw new ApiError(404, "NOT_FOUND", "알림을 찾을 수 없습니다.");
+      return {
+        notificationId,
+        status: row.status,
+        readAt: row.readAt === null ? null : toIso(row.readAt),
+        unreadCount: this.repo.unreadCount(),
+      };
+    });
   }
 
   /** 같은 dedupeKey의 열린 알림이 있거나 잠금 중이면 만들지 않고 null. 새로 만들었으면 알림 ID(NTF_…). */

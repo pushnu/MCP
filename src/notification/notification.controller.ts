@@ -1,8 +1,10 @@
-import { Controller, Get, Inject, Query } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Patch, Query } from "@nestjs/common";
 import { AllowLocked } from "../common/access.js";
 import { FindNotificationsQuery } from "./dto/find-notifications.query.js";
+import { NotificationQuery } from "./dto/notification.query.js";
+import { UpdateNotificationDto } from "./dto/update-notification.dto.js";
 import { NotificationService } from "./notification.service.js";
-import type { NotificationListResponse } from "./responses.js";
+import type { NotificationListResponse, UpdateNotificationResponse } from "./responses.js";
 
 @Controller()
 export class NotificationController {
@@ -13,5 +15,16 @@ export class NotificationController {
   @AllowLocked()
   find(@Query() q: FindNotificationsQuery): NotificationListResponse {
     return this.notifications.find(q);
+  }
+
+  /** I-02 알림 읽음 처리. 읽음 상태만 바꾸고 암호문을 열지 않는다. */
+  @Patch("notifications/:notificationId")
+  @AllowLocked()
+  update(
+    @Param("notificationId") notificationId: string,
+    @Body() dto: UpdateNotificationDto,
+    @Query() _query: NotificationQuery,
+  ): UpdateNotificationResponse {
+    return this.notifications.setStatus(notificationId, dto.status);
   }
 }
