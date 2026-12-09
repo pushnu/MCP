@@ -9,7 +9,14 @@ import { Db } from "../core/db.js";
 import type { ResourceRef, StoredScope } from "./approval-scope.js";
 import { ApprovalRepository } from "./approval.repository.js";
 import type { CreateApprovalDto } from "./dto/create-approval.dto.js";
-import type { ApprovalDetailResponse, ApprovalResponse, ApprovalStatus, FrozenScope } from "./responses.js";
+import type { DecideApprovalDto } from "./dto/decide-approval.dto.js";
+import type {
+  ApprovalDetailResponse,
+  ApprovalResponse,
+  ApprovalStatus,
+  DecisionResponse,
+  FrozenScope,
+} from "./responses.js";
 import { ScopeBuilder } from "./scope-builder.js";
 
 /** 승인 요청의 유효 시간 (30분) */
@@ -98,7 +105,84 @@ export class ApprovalService {
       invalidatedReason: a.invalidatedReason,
     };
   }
+
+  /**
+   * E-03 승인·거절 결정. 승인할 때 고정한 자료의 버전을 다시 비교하고, 다르면 INVALIDATED로 남긴 뒤 409.
+   * 거절 사유는 암호화해 저장하고 감사 기록에는 넣지 않는다.
+   */
+  decide(approvalId: string, dto: DecideApprovalDto): DecisionResponse {
+    const uuid = fromApiId("APR", approvalId);
+    let outcome: DecisionResponse | "SCOPE_CHANGED";
+    try {
+      outcome = this.db.tx(() => {
+        const a = this.repo.find(uuid);
+        if (!a) throw new ApiError(404, "NOT_FOUND", "승인 요청을 찾을 수 없습니다.");
+        const now = this.clock.now();
+        if (effectiveStatus(a.status, a.expiresAt, now) === "EXPIRED") {
+          throw new ApiError(409, "APPROVAL_EXPIRED", "승인 요청이 만료되었습니다. 다시 요청해 주세요.");
+        }
+        if (a.status === "INVALIDATED" || dto.scopeHash !== a.scopeHash) throw scopeChanged();
+        if (a.status !== "PENDING") throw notPending();
+
+        if (dto.decision === "APPROVE") {
+          const changed = this.repo.resources(a.id).some((r) => this.builder.currentRevision(r) !== r.revision);
+          if (changed) {
+            // 상태 변경은 남아야 하므로 예외는 트랜잭션 밖에서 던진다.
+            this.repo.invalidate(a.id, "SCOPE_CHANGED");
+            return "SCOPE_CHANGED";
+          }
+        }
+        const status = dto.decision === "APPROVE" ? "APPROVED" : "REJECTED";
+        const expiresAt = status === "APPROVED" ? now + APPROVAL_TTL_SECONDS : a.expiresAt;
+        const reason = status === "REJECTED" && dto.reason ? dto.reason : null;
+        if (!this.repo.decide({ id: a.id, publicId: a.publicId, status, decidedAt: now, expiresAt, reason })) {
+          throw notPending();
+        }
+        this.audit.write({
+          actor: "USER",
+          channel: "HTTP",
+          action: "APPROVAL_DECIDED",
+          result: "SUCCEEDED",
+          approvalId: toApiId("APR", a.publicId),
+          targetType: "DECISION",
+          targetId: dto.decision,
+        });
+        return {
+          approvalId: toApiId("APR", a.publicId),
+          status,
+          decidedAt: toIsoSeconds(now),
+          expiresAt: status === "APPROVED" ? toIsoSeconds(expiresAt) : null,
+        };
+      });
+    } catch (e) {
+      this.recordBlocked(uuid, e);
+      throw e;
+    }
+    if (outcome === "SCOPE_CHANGED") {
+      this.recordBlocked(uuid, scopeChanged());
+      throw scopeChanged();
+    }
+    return outcome;
+  }
+
+  /** 막힌 결정(409)을 감사 기록에 남긴다. 결정 트랜잭션이 끝난 뒤 따로 쓴다. */
+  private recordBlocked(uuid: string, e: unknown): void {
+    if (!(e instanceof ApiError) || e.getStatus() !== 409) return;
+    const body = e.getResponse() as { error?: { code?: string } };
+    this.audit.write({
+      actor: "USER",
+      channel: "HTTP",
+      action: "APPROVAL_DECIDED",
+      result: "BLOCKED",
+      reasonCode: body.error?.code ?? "CONFLICT",
+      approvalId: toApiId("APR", uuid),
+    });
+  }
 }
+
+const scopeChanged = () =>
+  new ApiError(409, "SCOPE_CHANGED", "승인 화면을 연 뒤 자료가 바뀌었습니다. 다시 확인해 주세요.");
+const notPending = () => new ApiError(409, "APPROVAL_NOT_PENDING", "이미 결정된 승인 요청입니다.");
 
 /** PENDING·APPROVED인데 만료 시각이 지났으면 EXPIRED로 보여준다. */
 export function effectiveStatus(status: string, expiresAt: number, now: number): ApprovalStatus {

@@ -300,6 +300,30 @@ export class ScopeBuilder {
     if (c.revision !== revision || !this.checks.isLatestVersion(c)) throw staleCandidate();
     return c;
   }
+
+  /** 고정한 자료의 지금 버전. 없거나 지웠으면 null (E-03 결정 때 다시 비교한다) */
+  currentRevision(ref: ResourceRef): number | null {
+    const orNull = <T>(read: () => T): T | null => {
+      try {
+        return read();
+      } catch (e) {
+        if (e instanceof ApiError && e.getStatus() === 404) return null;
+        throw e;
+      }
+    };
+    switch (ref.type) {
+      case "PROFILE_FIELD":
+        return orNull(() => this.profile.approvalFields([ref.id])[0]!.revision);
+      case "TEMPLATE":
+        return orNull(() => this.templates.forApproval(ref.id).version);
+      case "DOCUMENT":
+        return this.vault.versionOf(ref.id)?.version ?? null;
+      case "CANDIDATE":
+        return this.checks.records([ref.id])[0]?.revision ?? null;
+      case "EVENT":
+        return this.events.active(ref.id)?.revision ?? null;
+    }
+  }
 }
 
 const invalid = (message: string) => new ApiError(400, "VALIDATION_ERROR", message);
