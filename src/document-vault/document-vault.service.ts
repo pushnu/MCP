@@ -2,12 +2,13 @@ import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { ApiError } from "../common/api-error.js";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
-import { toApiId } from "../common/ids.js";
+import { fromApiId, toApiId } from "../common/ids.js";
 import { validateInto } from "../common/validators.js";
 import { AfterCommit } from "../core/after-commit.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
+import { ProfileService } from "../profile/profile.service.js";
 import { DocumentVaultRepository, type DocumentListRow } from "./document-vault.repository.js";
 import { DocumentMetadataDto } from "./dto/document-metadata.dto.js";
 import type { FindDocumentsQuery } from "./dto/find-documents.query.js";
@@ -15,6 +16,7 @@ import { cleanFileName, detectFileType, MIME_TYPES } from "./file-type.js";
 import type {
   CreateDocumentResult,
   CreateDocumentsResponse,
+  DocumentDetailResponse,
   DocumentListItem,
   DocumentListResponse,
 } from "./responses.js";
@@ -41,6 +43,7 @@ export class DocumentVaultService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
     @Inject(AfterCommit) private readonly afterCommit: AfterCommit,
+    @Inject(ProfileService) private readonly profile: ProfileService,
   ) {}
 
   /** B-05 보관 문서 목록 조회 */
@@ -80,6 +83,33 @@ export class DocumentVaultService {
     return {
       items: page.map((r) => this.toListItem(r)),
       nextCursor: rows.length > q.limit && last ? encodeCursor([last.sortedAt, last.id], filter) : null,
+    };
+  }
+
+  /** B-06 보관 문서 상세 조회. 파일 무결성 실패는 예외가 아니라 integrity 값으로 알린다. */
+  get(documentId: string, verify: boolean): DocumentDetailResponse {
+    const uuid = fromApiId("DOC", documentId);
+    const d = this.repo.findCurrent(uuid);
+    if (!d) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+    const versions = [
+      ...this.repo.findPreviousVersions(d),
+      { version: d.currentVersion, sizeBytes: d.sizeBytes, note: d.envelope.note, createdAt: d.updatedAt },
+    ];
+    return {
+      documentId: toApiId("DOC", d.publicId),
+      title: d.envelope.title,
+      docType: d.docType,
+      fileName: d.envelope.fileName,
+      mimeType: d.envelope.mimeType,
+      currentVersion: d.currentVersion,
+      issuedAt: d.issuedOn,
+      expiresAt: d.expiresOn,
+      tags: d.envelope.tags,
+      integrity: !verify ? "NOT_CHECKED" : this.repo.verifyFile(d) ? "OK" : "FAILED",
+      versions: versions.map((v) => ({ ...v, createdAt: toIsoSeconds(v.createdAt) })),
+      linkedProfileFieldIds: this.profile.fieldIdsBySourceDocument(d.publicId),
+      createdAt: toIsoSeconds(d.createdAt),
+      updatedAt: toIsoSeconds(d.updatedAt),
     };
   }
 

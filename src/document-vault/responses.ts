@@ -36,3 +36,26 @@ export interface DocumentListResponse {
   items: DocumentListItem[];
   nextCursor: string | null;
 }
+
+/** B-06 명세의 Response 표를 그대로 옮긴 타입 */
+export interface DocumentDetailResponse {
+  documentId: string;
+  title: string;
+  docType: string;
+  fileName: string;
+  mimeType: string;
+  currentVersion: number;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  tags: string[];
+  integrity: "OK" | "FAILED" | "NOT_CHECKED";
+  versions: {
+    version: number;
+    sizeBytes: number;
+    note: string | null;
+    createdAt: string;
+  }[];
+  linkedProfileFieldIds: string[];
+  createdAt: string;
+  updatedAt: string;
+}

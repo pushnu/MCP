@@ -51,6 +51,36 @@ interface ListRaw {
   sorted_at: number;
 }
 
+/** 상세 조회와 버전 등록에 쓰는 현재 행 */
+export interface DocumentCurrent {
+  id: number;
+  publicId: string;
+  docType: DocType;
+  envelope: DocumentEnvelope;
+  fileCiphertext: Buffer;
+  currentVersion: number;
+  sizeBytes: number;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  createdAt: number;
+  /** updated_at, 없으면 created_at. 현재 버전이 등록된 시각이다. */
+  updatedAt: number;
+}
+
+interface CurrentRaw {
+  id: number;
+  public_id: string;
+  document_type_code: DocType;
+  file_ciphertext: Buffer;
+  metadata_ciphertext: Buffer;
+  current_version: number;
+  size_bytes: number;
+  issued_on: string | null;
+  expires_on: string | null;
+  created_at: number;
+  updated_at: number | null;
+}
+
 /** AAD = "documents|public_id|버전|file" 또는 "…|metadata" */
 export const documentAad = (publicId: string, version: number, part: "file" | "metadata"): string =>
   `documents|${publicId}|${version}|${part}`;
@@ -108,6 +138,64 @@ export class DocumentVaultRepository {
       issuedOn: r.issued_on,
       expiresOn: r.expires_on,
       sortedAt: r.sorted_at,
+    }));
+  }
+
+  /** 현재 행 하나(파일 암호문 포함). 없으면 null */
+  findCurrent(publicId: string): DocumentCurrent | null {
+    const r = this.db.conn
+      .prepare(
+        `SELECT id, public_id, document_type_code, file_ciphertext, metadata_ciphertext, current_version, size_bytes,
+                issued_on, expires_on, created_at, updated_at
+           FROM documents WHERE public_id = ?`,
+      )
+      .get(publicId) as CurrentRaw | undefined;
+    if (!r) return null;
+    return {
+      id: r.id,
+      publicId: r.public_id,
+      docType: r.document_type_code,
+      envelope: this.crypto.openJson<DocumentEnvelope>(
+        r.metadata_ciphertext,
+        documentAad(r.public_id, r.current_version, "metadata"),
+      ),
+      fileCiphertext: r.file_ciphertext,
+      currentVersion: r.current_version,
+      sizeBytes: r.size_bytes,
+      issuedOn: r.issued_on,
+      expiresOn: r.expires_on,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at ?? r.created_at,
+    };
+  }
+
+  /** 현재 파일을 열어 본다. 열리면 true */
+  verifyFile(d: DocumentCurrent): boolean {
+    try {
+      this.crypto.open(d.fileCiphertext, documentAad(d.publicId, d.currentVersion, "file")).fill(0);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** 이전 버전들(version 오름차순). note는 각 버전의 metadata 봉투에서 읽는다. */
+  findPreviousVersions(
+    d: DocumentCurrent,
+  ): { version: number; sizeBytes: number; note: string | null; createdAt: number }[] {
+    const rows = this.db.conn
+      .prepare(
+        "SELECT version, metadata_ciphertext, size_bytes, created_at FROM document_versions WHERE document_id = ? ORDER BY version",
+      )
+      .all(d.id) as { version: number; metadata_ciphertext: Buffer; size_bytes: number; created_at: number }[];
+    return rows.map((r) => ({
+      version: r.version,
+      sizeBytes: r.size_bytes,
+      note: this.crypto.openJson<DocumentEnvelope>(
+        r.metadata_ciphertext,
+        documentAad(d.publicId, r.version, "metadata"),
+      ).note,
+      createdAt: r.created_at,
     }));
   }
 

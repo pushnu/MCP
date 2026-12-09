@@ -55,6 +55,13 @@ export class ProfileService {
     };
   }
 
+  /** B-06: 이 문서(documents.public_id)를 근거로 한 항목 ID(fieldId)를 정해진 키 순서로 */
+  fieldIdsBySourceDocument(documentUuid: string): string[] {
+    return this.repo
+      .codesBySourceDocument(documentUuid)
+      .sort((a, b) => PROFILE_KEYS.indexOf(keyOf(a)) - PROFILE_KEYS.indexOf(keyOf(b)) || (a < b ? -1 : a > b ? 1 : 0));
+  }
+
   /** B-02 개인정보 항목 일괄 저장. 한 건이라도 실패하면 아무것도 저장하지 않는다. */
   save(items: SaveFieldItem[]): SaveFieldsResponse {
     this.checkBeforeTx(items);
