@@ -36,7 +36,7 @@
 | [B-01](B-01.md) | 개인정보 항목 조회 | `GET /api/profile/fields` | ProfileModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [B-02](B-02.md) | 개인정보 항목 일괄 저장 | `PUT /api/profile/fields` | ProfileModule | 1단계 | [B-01 개인정보 항목 조회](B-01.md) | 완료 |
 | [B-03](B-03.md) | 개인정보 항목 삭제 | `DELETE /api/profile/fields/{fieldId}` | ProfileModule | 3단계 | [B-02 개인정보 항목 일괄 저장](B-02.md) | 완료 |
-| [B-04](B-04.md) | 개인정보 파일 일괄 등록 (암호화) | `POST /api/vault/documents` | DocumentVaultModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 대기 |
+| [B-04](B-04.md) | 개인정보 파일 일괄 등록 (암호화) | `POST /api/vault/documents` | DocumentVaultModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [B-05](B-05.md) | 보관 문서 목록 조회 | `GET /api/vault/documents` | DocumentVaultModule | 1단계 | [B-04 개인정보 파일 일괄 등록 (암호화)](B-04.md) | 대기 |
 | [B-06](B-06.md) | 보관 문서 상세 조회 | `GET /api/vault/documents/{documentId}` | DocumentVaultModule | 3단계 | [B-04 개인정보 파일 일괄 등록 (암호화)](B-04.md) | 대기 |
 | [B-07](B-07.md) | 보관 문서 새 버전 등록 | `POST /api/vault/documents/{documentId}/versions` | DocumentVaultModule | 3단계 | [B-06 보관 문서 상세 조회](B-06.md) | 대기 |
