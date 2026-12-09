@@ -1,20 +1,23 @@
-import { Inject, Injectable, OnApplicationShutdown } from "@nestjs/common";
+import { Inject, Injectable, Logger, OnApplicationShutdown } from "@nestjs/common";
 import { Clock } from "../core/clock.js";
-import { KeyStore } from "../core/key-store.js";
 
 /**
- * 자동 잠금 예약. 시각이 되면 메모리의 키를 지운다.
- * A-03이 해제 때 다시 예약하고, A-04가 잠금 처리를 더 하면 만료 때 그쪽을 부르도록 바꾼다.
+ * 자동 잠금 예약. 시각이 되면 onExpire로 등록된 잠금 처리(A-04와 같은 경로)를 부른다.
+ * 등록된 처리가 없으면 아무 일도 하지 않는다.
  */
 @Injectable()
 export class AutoLockService implements OnApplicationShutdown {
+  private readonly logger = new Logger("AutoLock");
   private timer: NodeJS.Timeout | null = null;
   private due: number | null = null;
+  private handler: (() => Promise<unknown>) | null = null;
 
-  constructor(
-    @Inject(Clock) private readonly clock: Clock,
-    @Inject(KeyStore) private readonly keys: KeyStore,
-  ) {}
+  constructor(@Inject(Clock) private readonly clock: Clock) {}
+
+  /** 만료 때 부를 처리. VaultService가 시작할 때 등록한다. */
+  onExpire(handler: () => Promise<unknown>): void {
+    this.handler = handler;
+  }
 
   /** 예약된 잠금 시각(초 단위 UTC). 예약이 없으면 null */
   get dueAt(): number | null {
@@ -45,6 +48,9 @@ export class AutoLockService implements OnApplicationShutdown {
   private expire(): void {
     this.timer = null;
     this.due = null;
-    this.keys.close();
+    this.handler?.().catch((e: unknown) => {
+      // 예외 메시지에는 개인정보가 섞일 수 있어 이름만 남긴다.
+      this.logger.error(`auto lock failed: ${e instanceof Error ? e.name : "UnknownError"}`);
+    });
   }
 }

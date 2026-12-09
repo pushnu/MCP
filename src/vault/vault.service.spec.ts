@@ -5,6 +5,7 @@ import type { Db } from "../core/db.js";
 import { KeyStore } from "../core/key-store.js";
 import type { NotificationService } from "../notification/notification.service.js";
 import type { AutoLockService } from "./auto-lock.service.js";
+import { LockRegistry } from "./lock-registry.js";
 import { VaultCrypto } from "./vault-crypto.js";
 import type { VaultRepository } from "./vault.repository.js";
 import { blockSeconds, VaultService } from "./vault.service.js";
@@ -39,6 +40,7 @@ function build(options: { exists?: boolean; inserted?: boolean; auditFails?: boo
     calls.push("open");
   });
   const autoLock = {
+    onExpire: vi.fn(),
     schedule: vi.fn(() => {
       calls.push("schedule");
       return new Date(0);
@@ -56,6 +58,7 @@ function build(options: { exists?: boolean; inserted?: boolean; auditFails?: boo
     crypto,
     autoLock as unknown as AutoLockService,
     { refresh: vi.fn() } as unknown as NotificationService,
+    new LockRegistry(),
   );
   return { service, calls, repo, audit, open, autoLock, deriveKek };
 }

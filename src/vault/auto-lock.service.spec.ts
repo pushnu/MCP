@@ -1,6 +1,4 @@
-import { randomBytes } from "node:crypto";
 import { Clock } from "../core/clock.js";
-import { KeyStore } from "../core/key-store.js";
 import { AutoLockService } from "./auto-lock.service.js";
 
 class FixedClock extends Clock {
@@ -13,15 +11,15 @@ class FixedClock extends Clock {
 
 describe("AutoLockService", () => {
   let clock: FixedClock;
-  let keys: KeyStore;
   let autoLock: AutoLockService;
+  let handler: ReturnType<typeof vi.fn<() => Promise<unknown>>>;
 
   beforeEach(() => {
     vi.useFakeTimers();
     clock = new FixedClock();
-    keys = new KeyStore();
-    keys.open(randomBytes(32));
-    autoLock = new AutoLockService(clock, keys);
+    autoLock = new AutoLockService(clock);
+    handler = vi.fn(() => Promise.resolve());
+    autoLock.onExpire(handler);
   });
   afterEach(() => {
     autoLock.cancel();
@@ -35,22 +33,24 @@ describe("AutoLockService", () => {
     expect(autoLock.dueAt).toBe(clock.value + 1800);
   });
 
-  it("시각이 되면 메모리의 키를 지운다", () => {
+  it("시각이 되면 등록된 잠금 처리를 한 번 부른다", () => {
     autoLock.schedule(30);
     vi.advanceTimersByTime(30 * 60_000 - 1);
-    expect(keys.unlocked).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
     vi.advanceTimersByTime(1);
-    expect(keys.unlocked).toBe(false);
+    expect(handler).toHaveBeenCalledTimes(1);
     expect(autoLock.dueAt).toBeNull();
+    vi.advanceTimersByTime(60 * 60_000);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("다시 예약하면 이전 예약은 사라진다", () => {
     autoLock.schedule(1);
     autoLock.schedule(30);
     vi.advanceTimersByTime(60_000);
-    expect(keys.unlocked).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
     vi.advanceTimersByTime(29 * 60_000);
-    expect(keys.unlocked).toBe(false);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it("취소하거나 앱이 종료되면 예약이 사라진다", () => {
@@ -61,6 +61,14 @@ describe("AutoLockService", () => {
     autoLock.onApplicationShutdown();
     expect(autoLock.dueAt).toBeNull();
     vi.advanceTimersByTime(10 * 60_000);
-    expect(keys.unlocked).toBe(true);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("잠금 처리가 실패해도 예외가 밖으로 새지 않는다", async () => {
+    handler.mockRejectedValueOnce(new Error("x"));
+    autoLock.schedule(1);
+    vi.advanceTimersByTime(60_000);
+    await vi.runAllTimersAsync();
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });

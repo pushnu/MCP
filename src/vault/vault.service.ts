@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { BeforeApplicationShutdown, Inject, Injectable, Logger } from "@nestjs/common";
 import { randomBytes, randomUUID } from "node:crypto";
 import { AuditService } from "../audit/audit.service.js";
 import { ApiError } from "../common/api-error.js";
@@ -8,7 +8,8 @@ import { Db } from "../core/db.js";
 import { KeyStore } from "../core/key-store.js";
 import { NotificationService } from "../notification/notification.service.js";
 import { AutoLockService } from "./auto-lock.service.js";
-import type { SetupVaultResponse, UnlockVaultResponse } from "./responses.js";
+import { LockRegistry } from "./lock-registry.js";
+import type { LockVaultResponse, SetupVaultResponse, UnlockVaultResponse } from "./responses.js";
 import { DEFAULT_SCRYPT, VaultCrypto } from "./vault-crypto.js";
 import { VaultRepository } from "./vault.repository.js";
 
@@ -34,7 +35,7 @@ const alreadyInitialized = (): ApiError =>
   new ApiError(409, "VAULT_ALREADY_INITIALIZED", "이미 보관함이 설정되어 있습니다.");
 
 @Injectable()
-export class VaultService {
+export class VaultService implements BeforeApplicationShutdown {
   private readonly logger = new Logger("Vault");
   /** 설정·해제 요청을 하나씩 처리한다. 동시 요청으로 실패 횟수를 우회하지 못하게 한다. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -48,7 +49,11 @@ export class VaultService {
     @Inject(VaultCrypto) private readonly crypto: VaultCrypto,
     @Inject(AutoLockService) private readonly autoLock: AutoLockService,
     @Inject(NotificationService) private readonly notifications: NotificationService,
-  ) {}
+    @Inject(LockRegistry) private readonly registry: LockRegistry,
+  ) {
+    // 자동 잠금도 A-04와 같은 잠금 처리를 거친다.
+    this.autoLock.onExpire(() => this.serialize(() => this.doLock("AUTO")));
+  }
 
   /** A-01이 보여 주는 자동 잠금 예정 시각. 잠겨 있거나 예약이 없으면 null */
   autoLockAt(): string | null {
@@ -64,6 +69,20 @@ export class VaultService {
   /** A-03 보관함 잠금 해제 */
   unlock(password: string, autoLockMinutes: number): Promise<UnlockVaultResponse> {
     return this.serialize(() => this.doUnlock(password, autoLockMinutes));
+  }
+
+  /** A-04 보관함 잠금 */
+  lock(): Promise<LockVaultResponse> {
+    return this.serialize(() => this.doLock("USER"));
+  }
+
+  /** 종료 때도 같은 잠금 처리를 한다(01 공통 설계 4장). DB는 이 뒤에 닫힌다. */
+  async beforeApplicationShutdown(): Promise<void> {
+    try {
+      await this.serialize(() => this.doLock("SHUTDOWN"));
+    } catch (e) {
+      this.logger.error(`shutdown lock failed: ${e instanceof Error ? e.name : "UnknownError"}`);
+    }
   }
 
   private async doSetup(password: string, passwordConfirm: string): Promise<SetupVaultResponse> {
@@ -149,6 +168,29 @@ export class VaultService {
       kek.fill(0);
       dek?.fill(0);
     }
+  }
+
+  private async doLock(by: "USER" | "AUTO" | "SHUTDOWN"): Promise<LockVaultResponse> {
+    // 이미 잠겨 있으면 진행 중 작업도 없다. 빈 배열로 끝낸다.
+    if (!this.keys.unlocked) {
+      this.autoLock.cancel();
+      return { status: "LOCKED", lockedAt: toIsoSeconds(this.clock.now()), interruptedOperations: [] };
+    }
+    // 잠그는 동안 새 작업은 LockRegistry가 423으로 막는다.
+    const interruptedOperations = await this.registry.interruptAll();
+    this.keys.close();
+    this.autoLock.cancel();
+    const lockedAt = this.clock.now();
+    const vault = this.repo.find();
+    this.audit.write({
+      actor: by === "USER" ? "USER" : "SYSTEM",
+      channel: by === "USER" ? "HTTP" : "INTERNAL",
+      action: "VAULT_LOCKED",
+      result: "SUCCEEDED",
+      targetType: "VAULT",
+      ...(vault ? { targetId: toApiId("VLT", vault.publicId) } : {}),
+    });
+    return { status: "LOCKED", lockedAt: toIsoSeconds(lockedAt), interruptedOperations };
   }
 
   /** 열린 뒤 알림을 한 번 다시 계산한다. 실패해도 잠금 해제는 성공으로 둔다. */

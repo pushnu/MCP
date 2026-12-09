@@ -32,7 +32,7 @@
 | [A-01](A-01.md) | 앱 상태 조회 | `GET /api/system/status` | SystemModule | 1단계 | 기반 작업 | 완료 |
 | [A-02](A-02.md) | 보관함 최초 설정 | `POST /api/vault/setup` | VaultModule | 1단계 | [A-01 앱 상태 조회](A-01.md) | 완료 |
 | [A-03](A-03.md) | 보관함 잠금 해제 | `POST /api/vault/unlock` | VaultModule | 1단계 | [A-02 보관함 최초 설정](A-02.md) | 완료 |
-| [A-04](A-04.md) | 보관함 잠금 | `POST /api/vault/lock` | VaultModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 대기 |
+| [A-04](A-04.md) | 보관함 잠금 | `POST /api/vault/lock` | VaultModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [B-01](B-01.md) | 개인정보 항목 조회 | `GET /api/profile/fields` | ProfileModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 대기 |
 | [B-02](B-02.md) | 개인정보 항목 일괄 저장 | `PUT /api/profile/fields` | ProfileModule | 1단계 | [B-01 개인정보 항목 조회](B-01.md) | 대기 |
 | [B-03](B-03.md) | 개인정보 항목 삭제 | `DELETE /api/profile/fields/{fieldId}` | ProfileModule | 3단계 | [B-02 개인정보 항목 일괄 저장](B-02.md) | 대기 |

@@ -14,7 +14,7 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
 /** 명세(I-03)에 없는 내부 action. A-02~A-04가 쓴다. */
-export const INTERNAL_AUDIT_ACTIONS = ["VAULT_SETUP"] as const;
+export const INTERNAL_AUDIT_ACTIONS = ["VAULT_SETUP", "VAULT_LOCKED"] as const;
 
 export type InternalAuditAction = (typeof INTERNAL_AUDIT_ACTIONS)[number];
 
