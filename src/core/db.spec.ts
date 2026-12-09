@@ -17,12 +17,12 @@ describe("Db", () => {
     rmSync(dir, { recursive: true, force: true });
   });
 
-  it("001·002 마이그레이션을 두 번 실행해도 user_version은 2이고 오류가 없다", () => {
+  it("001~003 마이그레이션을 두 번 실행해도 user_version은 3이고 오류가 없다", () => {
     const files = loadMigrations();
-    expect(files).toHaveLength(2);
+    expect(files).toHaveLength(3);
     db.migrate(files);
     db.migrate(files);
-    expect(db.conn.pragma("user_version", { simple: true })).toBe(2);
+    expect(db.conn.pragma("user_version", { simple: true })).toBe(3);
   });
 
   it("DB가 앱보다 새 버전이면 시작하지 않는다", () => {

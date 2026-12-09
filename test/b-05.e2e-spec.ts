@@ -78,6 +78,7 @@ describe("B-05 보관 문서 목록 조회", () => {
           expiresAt: null,
           tags: ["취업"],
           updatedAt: iso(t.clock.now()),
+          trashedAt: null,
         },
       ],
       nextCursor: null,

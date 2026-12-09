@@ -25,6 +25,7 @@ import type {
   DocumentDetailResponse,
   DocumentListItem,
   DocumentListResponse,
+  TrashDocumentResponse,
 } from "./responses.js";
 
 /** multer가 준 파일에서 쓰는 값만 */
@@ -68,13 +69,18 @@ export class DocumentVaultService {
   /** B-05 보관 문서 목록 조회 */
   find(q: FindDocumentsQuery): DocumentListResponse {
     // 커서는 limit·cursor를 뺀 조건에 묶인다.
-    const filter = { docType: q.docType ?? null, keyword: q.keyword ?? null, expiringBefore: q.expiringBefore ?? null };
+    const filter = {
+      docType: q.docType ?? null,
+      keyword: q.keyword ?? null,
+      expiringBefore: q.expiringBefore ?? null,
+      inTrash: q.inTrash,
+    };
     let after: { sortedAt: number; id: number } | null = null;
     if (q.cursor) {
       const [sortedAt, id] = decodeCursor(q.cursor, filter, ["number", "number"]) as [number, number];
       after = { sortedAt, id };
     }
-    const sqlFilter = { docType: q.docType, expiringBefore: q.expiringBefore };
+    const sqlFilter = { docType: q.docType, expiringBefore: q.expiringBefore, inTrash: q.inTrash };
 
     // 한 개 더 읽어 다음 페이지가 있는지 안다.
     let rows: DocumentListRow[];
@@ -105,10 +111,10 @@ export class DocumentVaultService {
     };
   }
 
-  /** E-01 승인 요약: 문서 제목과 현재 버전. 없으면 null */
+  /** E-01 승인 요약: 문서 제목과 현재 버전. 없거나 휴지통에 있으면 null */
   versionOf(documentId: string): { documentId: string; title: string; version: number } | null {
     const d = this.repo.findCurrent(fromApiId("DOC", documentId));
-    if (!d) return null;
+    if (!d || d.trashedAt !== null) return null;
     return { documentId: toApiId("DOC", d.publicId), title: d.envelope.title, version: d.currentVersion };
   }
 
@@ -136,6 +142,7 @@ export class DocumentVaultService {
       linkedProfileFieldIds: this.profile.fieldIdsBySourceDocument(d.publicId),
       createdAt: toIsoSeconds(d.createdAt),
       updatedAt: toIsoSeconds(d.updatedAt),
+      trashedAt: d.trashedAt === null ? null : toIsoSeconds(d.trashedAt),
     };
   }
 
@@ -195,6 +202,8 @@ export class DocumentVaultService {
       const current = this.repo.findCurrent(uuid);
       if (!current) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
       if (current.currentVersion !== dto.currentVersion) throw staleVersion();
+      if (current.trashedAt !== null)
+        throw new ApiError(409, "DOCUMENT_IN_TRASH", "휴지통에 있는 문서입니다. 먼저 복원해 주세요.");
       const replaced = this.repo.replaceCurrent(current.id, current.currentVersion, {
         publicId: uuid,
         content: file.buffer,
@@ -252,6 +261,36 @@ export class DocumentVaultService {
     return result;
   }
 
+  /**
+   * B-10 휴지통으로 옮기기. 파일은 그대로 두고 trashed_at만 적는다.
+   * 이미 휴지통이면 처음 시각을 돌려준다. 이 문서를 고정한 승인은 같은 트랜잭션에서 무효로 한다.
+   */
+  trash(documentId: string, currentVersion: number): TrashDocumentResponse {
+    const uuid = fromApiId("DOC", documentId);
+    const apiId = toApiId("DOC", uuid);
+    const result = this.db.tx(() => {
+      const current = this.repo.findCurrent(uuid);
+      if (!current) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+      if (current.currentVersion !== currentVersion) throw staleVersion();
+      if (current.trashedAt !== null)
+        return {
+          documentId: apiId,
+          trashedAt: toIsoSeconds(current.trashedAt),
+          invalidatedApprovals: [],
+          changed: false,
+        };
+      if (this.repo.isUsedByRunningOperation(apiId))
+        throw new ApiError(409, "DOCUMENT_IN_USE", "실행 중인 작업에서 사용 중인 문서입니다.");
+      const now = this.clock.now();
+      const invalidatedApprovals = this.invalidator.invalidate("DOCUMENT", apiId);
+      this.repo.setTrashedAt(current.id, now);
+      return { documentId: apiId, trashedAt: toIsoSeconds(now), invalidatedApprovals, changed: true };
+    });
+    if (result.changed) this.afterCommit.run("recheckOpen");
+    const { changed: _changed, ...body } = result;
+    return body;
+  }
+
   /** multipart의 metadata 문자열을 읽어 파일 수와 맞추고 항목마다 검증한다. */
   /** D-02: 한 종류의 문서(발급일 내림차순, id 내림차순). 값은 열지 않는다. */
   documentsOfType(
@@ -262,11 +301,11 @@ export class DocumentVaultService {
       .map(({ publicId, ...rest }) => ({ documentId: toApiId("DOC", publicId), ...rest }));
   }
 
-  /** D-02: 현재 버전의 메타데이터와 파일 암호문이 모두 열리는지. 예외를 던지지 않는다. */
+  /** D-02: 휴지통 밖이고 현재 버전의 메타데이터와 파일 암호문이 모두 열리는지. 예외를 던지지 않는다. */
   canOpen(documentId: string): boolean {
     try {
       const d = this.repo.findCurrent(fromApiId("DOC", documentId));
-      return d !== null && this.repo.verifyFile(d);
+      return d !== null && d.trashedAt === null && this.repo.verifyFile(d);
     } catch {
       return false;
     }
@@ -367,6 +406,7 @@ export class DocumentVaultService {
       expiresAt: r.expiresOn,
       tags: r.envelope.tags,
       updatedAt: toIsoSeconds(r.sortedAt),
+      trashedAt: r.trashedAt === null ? null : toIsoSeconds(r.trashedAt),
     };
   }
 }

@@ -37,7 +37,7 @@ describe("A-01 앱 상태 조회", () => {
     expect(res.body).toEqual({
       appVersion: APP_VERSION,
       backend: { status: "READY", message: null },
-      db: { status: "READY", schemaVersion: 2, encrypted: true },
+      db: { status: "READY", schemaVersion: 3, encrypted: true },
       vault: { initialized: false, status: "UNINITIALIZED", autoLockAt: null },
       connectors: { google: "NOT_CONNECTED" },
       ai: { configured: false },
