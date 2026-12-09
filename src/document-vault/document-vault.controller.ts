@@ -8,6 +8,7 @@ import {
   Post,
   Query,
   Res,
+  StreamableFile,
   UploadedFile,
   UploadedFiles,
   UseInterceptors,
@@ -22,6 +23,7 @@ import { DocumentVaultBody } from "./dto/document-vault.body.js";
 import { DocumentVaultQuery } from "./dto/document-vault.query.js";
 import { FindDocumentsQuery } from "./dto/find-documents.query.js";
 import { GetDocumentQuery } from "./dto/get-document.query.js";
+import { GetDocumentFileQuery } from "./dto/get-document-file.query.js";
 import type {
   AddVersionResponse,
   CreateDocumentsResponse,
@@ -42,6 +44,21 @@ export class DocumentVaultController {
   @Get("vault/documents")
   find(@Query() q: FindDocumentsQuery): DocumentListResponse {
     return this.documents.find(q);
+  }
+
+  /** B-09 보관 문서 파일 받기. 파일 이름은 filename*=UTF-8''로 인코딩한다. */
+  @Get("vault/documents/:documentId/file")
+  file(
+    @Param("documentId") documentId: string,
+    @Query() q: GetDocumentFileQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): StreamableFile {
+    const file = this.documents.file(documentId, q.version, q.purpose);
+    res.setHeader("Content-Type", file.mimeType);
+    res.setHeader("Content-Disposition", `attachment; filename*=UTF-8''${encodeRfc5987(file.fileName)}`);
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Document-Version", String(file.version));
+    return new StreamableFile(file.content);
   }
 
   /** B-06 보관 문서 상세 조회 */
@@ -93,3 +110,7 @@ export class DocumentVaultController {
     return this.documents.remove(documentId, q.currentVersion);
   }
 }
+
+/** RFC 5987: encodeURIComponent에 더해 ' ( ) * 도 인코딩한다. */
+const encodeRfc5987 = (s: string): string =>
+  encodeURIComponent(s).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
