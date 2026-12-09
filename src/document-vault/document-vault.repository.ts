@@ -25,6 +25,32 @@ export interface NewDocument {
   now: number;
 }
 
+/** 목록에 쓰는 한 행. 파일 암호문은 읽지 않는다. */
+export interface DocumentListRow {
+  id: number;
+  publicId: string;
+  docType: DocType;
+  envelope: DocumentEnvelope;
+  currentVersion: number;
+  sizeBytes: number;
+  issuedOn: string | null;
+  expiresOn: string | null;
+  /** 정렬 값: updated_at, 없으면 created_at (초 단위 UTC) */
+  sortedAt: number;
+}
+
+interface ListRaw {
+  id: number;
+  public_id: string;
+  document_type_code: DocType;
+  metadata_ciphertext: Buffer;
+  current_version: number;
+  size_bytes: number;
+  issued_on: string | null;
+  expires_on: string | null;
+  sorted_at: number;
+}
+
 /** AAD = "documents|public_id|버전|file" 또는 "…|metadata" */
 export const documentAad = (publicId: string, version: number, part: "file" | "metadata"): string =>
   `documents|${publicId}|${version}|${part}`;
@@ -35,6 +61,55 @@ export class DocumentVaultRepository {
     @Inject(Db) private readonly db: Db,
     @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
   ) {}
+
+  /**
+   * 최근 수정 순(updated_at, 없으면 created_at 내림차순, id 내림차순) 한 묶음.
+   * after가 있으면 그 행 다음부터 읽는다. 종류·만료일은 평문이라 SQL로 거른다.
+   */
+  findPage(
+    filter: { docType?: DocType; expiringBefore?: string },
+    after: { sortedAt: number; id: number } | null,
+    limit: number,
+  ): DocumentListRow[] {
+    const where: string[] = [];
+    const params: unknown[] = [];
+    if (filter.docType) {
+      where.push("document_type_code = ?");
+      params.push(filter.docType);
+    }
+    if (filter.expiringBefore) {
+      where.push("expires_on IS NOT NULL AND expires_on < ?");
+      params.push(filter.expiringBefore);
+    }
+    if (after) {
+      where.push("(COALESCE(updated_at, created_at) < ? OR (COALESCE(updated_at, created_at) = ? AND id < ?))");
+      params.push(after.sortedAt, after.sortedAt, after.id);
+    }
+    const rows = this.db.conn
+      .prepare(
+        `SELECT id, public_id, document_type_code, metadata_ciphertext, current_version, size_bytes, issued_on, expires_on,
+                COALESCE(updated_at, created_at) AS sorted_at
+           FROM documents
+          ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
+          ORDER BY sorted_at DESC, id DESC
+          LIMIT ?`,
+      )
+      .all(...params, limit) as ListRaw[];
+    return rows.map((r) => ({
+      id: r.id,
+      publicId: r.public_id,
+      docType: r.document_type_code,
+      envelope: this.crypto.openJson<DocumentEnvelope>(
+        r.metadata_ciphertext,
+        documentAad(r.public_id, r.current_version, "metadata"),
+      ),
+      currentVersion: r.current_version,
+      sizeBytes: r.size_bytes,
+      issuedOn: r.issued_on,
+      expiresOn: r.expires_on,
+      sortedAt: r.sorted_at,
+    }));
+  }
 
   /** 현재 파일의 HMAC 지문이 같은 문서. 없으면 null */
   findByHmac(hmac: Buffer): { publicId: string; version: number } | null {

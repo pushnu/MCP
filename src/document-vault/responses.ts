@@ -15,3 +15,24 @@ export interface CreateDocumentsResponse {
   storedCount: number;
   failedCount: number;
 }
+
+/** B-05 명세의 items[] */
+export interface DocumentListItem {
+  documentId: string;
+  title: string;
+  docType: string;
+  fileName: string;
+  mimeType: string;
+  currentVersion: number;
+  sizeBytes: number;
+  issuedAt: string | null;
+  expiresAt: string | null;
+  tags: string[];
+  updatedAt: string;
+}
+
+/** B-05 명세의 Response 표를 그대로 옮긴 타입 */
+export interface DocumentListResponse {
+  items: DocumentListItem[];
+  nextCursor: string | null;
+}
