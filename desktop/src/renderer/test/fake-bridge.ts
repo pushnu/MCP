@@ -34,8 +34,9 @@ export function installFakeBridge(
   const roby: RobyBridge = {
     request,
     addDocuments: vi.fn(async () => ({ canceled: true as const })),
+    documentFile: vi.fn(async () => fail(404, "DOCUMENT_NOT_FOUND", "문서를 찾을 수 없습니다.")),
+    exportDocument: vi.fn(async () => ({ canceled: true as const })),
     openGoogleAuth: vi.fn(async () => true),
-    trash: { list: vi.fn(async () => []), add: vi.fn(async () => []), remove: vi.fn(async () => []) },
     appInfo: vi.fn(async () => ({ startedAt: "2026-12-09T12:00:00.000Z", backendReady: true })),
   };
   window.roby = roby;

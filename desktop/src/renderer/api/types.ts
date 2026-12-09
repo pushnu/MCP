@@ -281,6 +281,7 @@ export interface DocumentItem {
   currentVersion: number;
   sizeBytes: number;
   updatedAt: string;
+  trashedAt: string | null;
 }
 
 export interface DocumentList {

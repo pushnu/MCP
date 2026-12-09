@@ -116,6 +116,42 @@ export async function uploadToBackend(
   return { ok: res.ok, status: res.status, body: await readBody(res) };
 }
 
+/** 파일로 받은 결과(B-09). 실패면 백엔드 오류 본문을 그대로 준다. */
+export type FileResult =
+  { ok: true; status: number; bytes: Uint8Array; mimeType: string; fileName: string; version: number } | ApiResult;
+
+/** 바이너리 응답을 받는다(B-09). 파일 이름은 Content-Disposition의 filename*=UTF-8''에서 읽는다. */
+export async function downloadFromBackend(
+  conn: BackendConnection,
+  req: ApiRequest,
+  fetchImpl: typeof fetch = fetch,
+): Promise<FileResult> {
+  const res = await fetchImpl(buildApiUrl(conn.port, req), {
+    method: req.method,
+    headers: { Authorization: `Bearer ${conn.token}` },
+  });
+  if (!res.ok) return { ok: false, status: res.status, body: await readBody(res) };
+  return {
+    ok: true,
+    status: res.status,
+    bytes: new Uint8Array(await res.arrayBuffer()),
+    mimeType: res.headers.get("content-type") ?? "application/octet-stream",
+    fileName: fileNameOf(res.headers.get("content-disposition")),
+    version: Number(res.headers.get("x-document-version") ?? "0"),
+  };
+}
+
+/** attachment; filename*=UTF-8''%EC... → 디코딩한 이름. 없거나 깨졌으면 "document" */
+export function fileNameOf(disposition: string | null): string {
+  const m = /filename\*=UTF-8''([^;]+)/i.exec(disposition ?? "");
+  if (!m) return "document";
+  try {
+    return decodeURIComponent(m[1]!.trim());
+  } catch {
+    return "document";
+  }
+}
+
 async function readBody(res: Response): Promise<unknown> {
   const text = await res.text();
   if (text === "") return null;

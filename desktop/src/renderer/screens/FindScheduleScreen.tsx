@@ -141,7 +141,7 @@ export function FindScheduleScreen({ sourceId, candidateId }: { sourceId: string
 
   async function save() {
     if (current === null) return;
-    const patch = candidatePatch(form, current.revision);
+    const patch = candidatePatch(form, current.revision, current.kind);
     if (!patch.ok) return setError(patch.message);
     setBusy(true);
     setError(null);

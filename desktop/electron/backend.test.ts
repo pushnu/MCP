@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { callBackend, readyPort, unavailable, uploadToBackend } from "./backend";
+import { callBackend, downloadFromBackend, fileNameOf, readyPort, unavailable, uploadToBackend } from "./backend";
 
 const conn = { port: 5000, token: "test-token" };
 
@@ -79,5 +79,51 @@ describe("unavailable", () => {
     expect(res.ok).toBe(false);
     expect(res.status).toBe(0);
     expect(res.body).toMatchObject({ error: { code: "BACKEND_UNAVAILABLE" } });
+  });
+});
+
+describe("downloadFromBackend", () => {
+  it("파일이면 바이트와 형식·이름·버전을 준다", async () => {
+    const fetchImpl = vi.fn(
+      async () =>
+        new Response(new Uint8Array([1, 2, 3]), {
+          status: 200,
+          headers: {
+            "Content-Type": "application/pdf",
+            "Content-Disposition": "attachment; filename*=UTF-8''%EA%B9%80%EB%A1%9C%EB%B9%84.pdf",
+            "X-Document-Version": "2",
+          },
+        }),
+    );
+    const req = { method: "GET" as const, path: "/vault/documents/doc_1/file", query: { purpose: "EXPORT" } };
+    const res = await downloadFromBackend(conn, req, fetchImpl);
+    expect(res).toEqual({
+      ok: true,
+      status: 200,
+      bytes: new Uint8Array([1, 2, 3]),
+      mimeType: "application/pdf",
+      fileName: "김로비.pdf",
+      version: 2,
+    });
+    const [url, init] = fetchImpl.mock.calls[0] as unknown as [URL, RequestInit];
+    expect(String(url)).toBe("http://127.0.0.1:5000/api/vault/documents/doc_1/file?purpose=EXPORT");
+    expect(init.headers).toEqual({ Authorization: "Bearer test-token" });
+  });
+
+  it("오류면 JSON 본문을 그대로 넘긴다", async () => {
+    const fetchImpl = fakeFetch(404, '{"error":{"code":"DOCUMENT_NOT_FOUND"}}');
+    const res = await downloadFromBackend(conn, { method: "GET", path: "/vault/documents/doc_1/file" }, fetchImpl);
+    expect(res).toEqual({ ok: false, status: 404, body: { error: { code: "DOCUMENT_NOT_FOUND" } } });
+  });
+});
+
+describe("fileNameOf", () => {
+  it.each([
+    [null, "document"],
+    ["attachment", "document"],
+    ["attachment; filename*=UTF-8''%E0%A4%A", "document"],
+    ["inline; filename*=UTF-8''resume%20v2.txt", "resume v2.txt"],
+  ])("%s → %s", (header, name) => {
+    expect(fileNameOf(header)).toBe(name);
   });
 });

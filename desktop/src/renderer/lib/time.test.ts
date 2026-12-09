@@ -9,6 +9,7 @@ import {
   kstDateKey,
   monthGrid,
   monthRange,
+  scheduleBody,
   type ScheduleForm,
 } from "./time";
 
@@ -82,7 +83,37 @@ describe("candidatePatch", () => {
   it("오전 12시는 0시다", () => {
     const res = candidatePatch(form({ startAmPm: "AM", startHour: 12, startMinute: 5 }), 1);
     expect(res.ok && res.body.start).toBe("2026-12-31T00:05:00+09:00");
-    expect(res.ok && res.body.end).toBeNull();
+  });
+
+  it("종료를 고르지 않은 일정은 1시간 뒤에 끝나고, 날짜를 넘기면 다음 날이 된다", () => {
+    const res = scheduleBody(form({ startAmPm: "PM", startHour: 11, startMinute: 30 }));
+    expect(res.ok && [res.body.start, res.body.end]).toEqual([
+      "2026-12-31T23:30:00+09:00",
+      "2027-01-01T00:30:00+09:00",
+    ]);
+  });
+
+  it("마감과 알림은 종료 없이 보낸다", () => {
+    const res = candidatePatch(form({ startAmPm: "PM", startHour: 6, startMinute: 0 }), 3, "DEADLINE");
+    expect(res).toEqual({
+      ok: true,
+      body: expect.objectContaining({ revision: 3, start: "2026-12-31T18:00:00+09:00", end: null }),
+    });
+  });
+
+  it("시작 시간이 없으면 종일 일정이고 끝은 다음 날이다", () => {
+    const res = scheduleBody(form({}));
+    expect(res).toEqual({
+      ok: true,
+      body: {
+        title: "직무교육",
+        location: "",
+        timeZone: "Asia/Seoul",
+        allDay: true,
+        start: "2026-12-31",
+        end: "2027-01-01",
+      },
+    });
   });
 
   it.each([

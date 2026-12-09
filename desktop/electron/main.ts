@@ -1,22 +1,23 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
-import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { readFile, writeFile } from "node:fs/promises";
+import { basename, join, resolve } from "node:path";
 import {
   callBackend,
+  downloadFromBackend,
   startBackend,
   unavailable,
   uploadToBackend,
   type ApiResult,
+  type FileResult,
   type RunningBackend,
 } from "./backend";
 import { buildDocumentForm, DOCUMENT_EXTENSIONS, MAX_FILES } from "./documents";
+import { safeFileName } from "./file-names";
 import { isGoogleAuthUrl, parseApiRequest, RequestRejected } from "./request-guard";
-import { TrashStore } from "./trash-store";
 
 const startedAt = new Date().toISOString();
 const devServerUrl = process.env.ROBY_DEV_SERVER_URL;
 let backend: RunningBackend | null = null;
-let trash: TrashStore | null = null;
 
 /**
  * 개발 중에는 저장소 루트에서 `npm run build`로 만든 백엔드(dist/main.js)를 시스템 Node로 띄운다.
@@ -41,6 +42,18 @@ function fromOurPage(event: IpcMainInvokeEvent): boolean {
 
 function rejected(message: string): ApiResult {
   return { ok: false, status: 400, body: { error: { code: "REQUEST_REJECTED", message } } };
+}
+
+/** B-09 요청. ID 형식이 아니면 null */
+function fileRequest(documentId: unknown, purpose: "PREVIEW" | "EXPORT", version?: unknown) {
+  if (typeof documentId !== "string") return null;
+  const query: Record<string, string | number> = { purpose };
+  if (typeof version === "number" && Number.isInteger(version) && version > 0) query.version = version;
+  try {
+    return parseApiRequest({ method: "GET", path: `/vault/documents/${documentId}/file`, query });
+  } catch {
+    return null;
+  }
 }
 
 function registerIpc(): void {
@@ -86,12 +99,41 @@ function registerIpc(): void {
     return true;
   });
 
-  ipcMain.handle("roby:trash", (event, op: unknown, id?: unknown): string[] => {
-    if (!fromOurPage(event) || trash === null) return [];
-    if (op === "add") return trash.add(id);
-    if (op === "remove") return trash.remove(id);
-    return trash.list();
+  // B-09 미리보기: 파일 바이트를 화면 메모리로만 넘긴다. 디스크에 쓰지 않는다.
+  ipcMain.handle("roby:document-file", async (event, documentId: unknown, version?: unknown): Promise<FileResult> => {
+    if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+    const req = fileRequest(documentId, "PREVIEW", version);
+    if (req === null) return rejected("문서 ID 형식이 아닙니다.");
+    if (backend === null) return unavailable();
+    try {
+      return await downloadFromBackend(backend, req);
+    } catch {
+      return unavailable();
+    }
   });
+
+  // B-09 내보내기: 저장 위치를 먼저 고르게 하고, 고른 뒤에만 EXPORT로 받아 쓴다(취소하면 기록도 남지 않는다).
+  ipcMain.handle(
+    "roby:export-document",
+    async (event, documentId: unknown, suggestedName: unknown): Promise<ApiResult | { canceled: true }> => {
+      if (!fromOurPage(event)) return rejected("허용하지 않은 화면입니다.");
+      const req = fileRequest(documentId, "EXPORT");
+      if (req === null) return rejected("문서 ID 형식이 아닙니다.");
+      const win = BrowserWindow.fromWebContents(event.sender);
+      const options = { title: "내보낼 위치", defaultPath: safeFileName(suggestedName) };
+      const picked = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (picked.canceled || picked.filePath === undefined || picked.filePath === "") return { canceled: true };
+      if (backend === null) return unavailable();
+      try {
+        const file = await downloadFromBackend(backend, req);
+        if (!("bytes" in file)) return file;
+        await writeFile(picked.filePath, file.bytes);
+        return { ok: true, status: 200, body: { fileName: basename(picked.filePath) } };
+      } catch {
+        return rejected("파일을 저장하지 못했습니다.");
+      }
+    },
+  );
 
   ipcMain.handle("roby:app-info", (event) => {
     if (!fromOurPage(event)) return null;
@@ -123,7 +165,6 @@ function createWindow(): void {
 }
 
 app.whenReady().then(async () => {
-  trash = new TrashStore(join(app.getPath("userData"), "trash.json"));
   registerIpc();
   try {
     backend = await startBackend(backendOptions());

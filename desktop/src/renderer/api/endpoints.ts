@@ -1,4 +1,4 @@
-import { bridge } from "./bridge";
+import { bridge, type DocumentFile } from "./bridge";
 import { call, seg, unwrap } from "./client";
 import type {
   AnalysisResponse,
@@ -37,8 +37,28 @@ export const unlockVault = (password: string) =>
 export const lockVault = () => call<unknown>("POST", "/vault/lock", { body: {} });
 
 // B. 내 자료
-export const listDocuments = (cursor?: string) =>
-  call<DocumentList>("GET", "/vault/documents", { query: { limit: 100, cursor } });
+export const listDocuments = (cursor?: string, inTrash = false) =>
+  call<DocumentList>("GET", "/vault/documents", { query: { limit: 100, cursor, inTrash } });
+export const trashDocument = (documentId: string, currentVersion: number) =>
+  call<{ documentId: string; trashedAt: string }>("POST", `/vault/documents/${seg(documentId)}/trash`, {
+    body: { currentVersion },
+  });
+export const restoreDocument = (documentId: string, currentVersion: number) =>
+  call<{ documentId: string; restored: boolean }>("POST", `/vault/documents/${seg(documentId)}/restore`, {
+    body: { currentVersion },
+  });
+/** B-09 미리보기. 실패면 ApiFailure를 던진다. */
+export async function documentFile(documentId: string): Promise<DocumentFile> {
+  const r = await bridge().documentFile(seg(documentId));
+  if ("bytes" in r) return r;
+  return unwrap<never>(r);
+}
+/** B-09 내보내기. 저장 위치는 Main이 묻는다. 취소하면 null, 저장하면 저장한 파일 이름 */
+export async function exportDocument(documentId: string, fileName: string): Promise<string | null> {
+  const r = await bridge().exportDocument(seg(documentId), fileName);
+  if ("canceled" in r) return null;
+  return unwrap<{ fileName: string }>(r).fileName;
+}
 export const deleteDocument = (documentId: string, currentVersion: number) =>
   call<unknown>("DELETE", `/vault/documents/${seg(documentId)}`, { query: { currentVersion } });
 /** 파일 고르기는 Main이 연다. 취소하면 null. */
@@ -114,6 +134,9 @@ export const getCandidate = (candidateId: string) =>
   call<CandidateDetail>("GET", `/event-candidates/${seg(candidateId)}`);
 export const updateCandidate = (candidateId: string, body: Record<string, unknown>) =>
   call<UpdateCandidateResponse>("PATCH", `/event-candidates/${seg(candidateId)}`, { body });
+/** G-07 일정 후보 직접 만들기 */
+export const createCandidate = (body: Record<string, unknown>) =>
+  call<CandidateDetail>("POST", "/event-candidates", { body });
 export const checkCandidates = (candidateIds: string[]) =>
   call<CheckResponse>("POST", "/event-candidates/checks", { body: { candidateIds } });
 
