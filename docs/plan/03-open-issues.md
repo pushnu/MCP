@@ -22,7 +22,7 @@
 
 | ID | 보완점 | 확인 방법 | 우선순위 | 상태 |
 | --- | --- | --- | --- | --- |
-| V-01 | Electron 안에서 NestJS와 better-sqlite3가 실행되는지 | 기반 작업과 A-01 직후 시험하고, 설치 파일로도 확인. 2026-12-09 Linux 설치본(Electron 45)에서 확인. Windows 설치본은 CI `package` 작업의 `smoke:package`로 확인 | 높음 | 확인 필요 (Windows CI 결과) |
+| V-01 | Electron 안에서 NestJS와 better-sqlite3가 실행되는지 | 기반 작업과 A-01 직후 시험하고, 설치 파일로도 확인. 2026-12-09 Linux 설치본(Electron 45)과 Windows 설치본(CI `package` 작업, windows-latest의 `smoke:package`)에서 확인 | 높음 | 완료 (2026-12-09) |
 | V-02 | AI 명령문으로 실제 구현이 되는지 | A-01 → A-02 → A-03 → B-01 시범 구현. 멈추거나 다르게 만들면 명령문부터 고침 | 높음 | 대기 |
 | V-03 | DOCX 채우기, PDF·EML·DOCX 글 추출, ICS 해석, MCP 라이브러리 | 기능별 계획의 시험을 통과하는 것으로 선택 | 중간 | 대기 |
 | V-04 | 처리 규칙이 명세와 모두 맞는지 | 사람이 읽고 대조했고 자동 검사는 주소·요청 키·오류 코드까지다. 구현할 때 어긋남이 보이면 멈추고 확인 | 중간 | 대기 |
