@@ -120,4 +120,20 @@ export class DraftRepository {
       exportedAt: r.exported_at,
     }));
   }
+
+  /** 저장한 DOCX. 열리지 않으면 422(FieldCrypto) */
+  file(draft: { id: number; publicId: string }): Buffer {
+    const r = this.db.conn.prepare("SELECT file_ciphertext FROM form_drafts WHERE id = ?").get(draft.id) as
+      { file_ciphertext: Buffer | null } | undefined;
+    if (!r?.file_ciphertext) throw new Error("draft file is missing");
+    return this.crypto.open(r.file_ciphertext, draftFileAad(draft.publicId));
+  }
+
+  /** 내보내기 이력을 남기고 상태를 EXPORTED로 바꾼다. Db.tx 안에서 부른다. */
+  recordExport(draft: { id: number; publicId: string }, fileName: string, now: number): void {
+    this.db.conn
+      .prepare("INSERT INTO draft_exports(draft_id, file_name_ciphertext, exported_at) VALUES (?, ?, ?)")
+      .run(draft.id, this.crypto.seal(fileName, draftExportNameAad(draft.publicId)), now);
+    this.db.conn.prepare("UPDATE form_drafts SET status = 'EXPORTED', updated_at = ? WHERE id = ?").run(now, draft.id);
+  }
 }

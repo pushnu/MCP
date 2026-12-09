@@ -63,6 +63,7 @@ export class TemplateService {
   draftFields(templateRowId: number): {
     rowId: number;
     code: string;
+    title: string;
     templateId: string;
     version: number;
     fields: { fieldKey: string; fieldCode: string; label: string }[];
@@ -73,6 +74,7 @@ export class TemplateService {
     return {
       rowId: t.id,
       code: t.code,
+      title: t.title,
       templateId: `TPL_${t.id}`,
       version: t.version,
       fields: this.templates

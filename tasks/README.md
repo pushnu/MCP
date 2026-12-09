@@ -50,7 +50,7 @@
 | [D-02](D-02.md) | 준비 상태 확인 (누락 안내) | `POST /api/analyses/{analysisId}/preparation` | DocumentModule | 1단계 | [B-01 개인정보 항목 조회](B-01.md), [B-05 보관 문서 목록 조회](B-05.md), [C-05 분석 결과 조회](C-05.md), [D-01 서류 양식 목록 조회](D-01.md), [I-01 알림 목록 조회](I-01.md) | 완료 |
 | [D-03](D-03.md) | 서류 초안 생성 | `POST /api/drafts` | DocumentModule | 1단계 | [D-01 서류 양식 목록 조회](D-01.md), [E-03 승인·거절 결정](E-03.md) | 완료 |
 | [D-04](D-04.md) | 초안 조회 | `GET /api/drafts/{draftId}` | DocumentModule | 1단계 | [D-02 준비 상태 확인 (누락 안내)](D-02.md), [D-03 서류 초안 생성](D-03.md) | 완료 |
-| [D-05](D-05.md) | 초안 DOCX 내보내기 | `POST /api/drafts/{draftId}/export` | DocumentModule | 1단계 | [D-04 초안 조회](D-04.md) | 대기 |
+| [D-05](D-05.md) | 초안 DOCX 내보내기 | `POST /api/drafts/{draftId}/export` | DocumentModule | 1단계 | [D-04 초안 조회](D-04.md) | 완료 |
 | [E-01](E-01.md) | 승인 요청 만들기 | `POST /api/approvals` | ApprovalModule | 1단계 | [B-02 개인정보 항목 일괄 저장](B-02.md), [D-01 서류 양식 목록 조회](D-01.md), [G-05 일정 후보 수정·제외](G-05.md) | 완료 |
 | [E-02](E-02.md) | 승인 요청 조회 | `GET /api/approvals/{approvalId}` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
 | [E-03](E-03.md) | 승인·거절 결정 | `POST /api/approvals/{approvalId}/decision` | ApprovalModule | 1단계 | [E-01 승인 요청 만들기](E-01.md) | 완료 |
