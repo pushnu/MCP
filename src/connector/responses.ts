@@ -1,0 +1,15 @@
+import type { ConnectorStatus } from "./connector.repository.js";
+
+export interface ConnectorItemResponse {
+  connectorId: string;
+  status: ConnectorStatus;
+  accountEmail: string | null;
+  grantedScopes: string[];
+  features: { gmailRead: boolean; calendarRead: boolean };
+  connectedAt: string | null;
+  lastUsedAt: string | null;
+}
+
+export interface ConnectorListResponse {
+  items: ConnectorItemResponse[];
+}

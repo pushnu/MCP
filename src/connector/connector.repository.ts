@@ -1,0 +1,59 @@
+import { Inject, Injectable } from "@nestjs/common";
+import { Db } from "../core/db.js";
+import { FieldCrypto } from "../core/field-crypto.js";
+import { accountAad, type AccountEnvelope } from "./envelopes.js";
+
+export type ConnectorStatus = "NOT_CONNECTED" | "CONNECTING" | "CONNECTED" | "EXPIRED" | "ERROR";
+
+export interface ConnectorRow {
+  connectorId: string;
+  status: ConnectorStatus;
+  grantedScopes: string[];
+  /** 계정 암호문이 있는지. 여는 것은 account()가 한다. */
+  hasAccount: boolean;
+  connectedAt: number | null;
+  lastUsedAt: number | null;
+}
+
+/** connectors 표. SQL과 암호화 변환만 맡는다. */
+@Injectable()
+export class ConnectorRepository {
+  constructor(
+    @Inject(Db) private readonly db: Db,
+    @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
+  ) {}
+
+  /** 모든 커넥터(지금은 google 하나). 암호문은 열지 않는다. */
+  all(): ConnectorRow[] {
+    const rows = this.db.conn
+      .prepare(
+        `SELECT connector_id, status, granted_scopes, account_ciphertext IS NOT NULL AS has_account,
+                connected_at, last_used_at FROM connectors ORDER BY connector_id`,
+      )
+      .all() as {
+      connector_id: string;
+      status: ConnectorStatus;
+      granted_scopes: string;
+      has_account: number;
+      connected_at: number | null;
+      last_used_at: number | null;
+    }[];
+    return rows.map((r) => ({
+      connectorId: r.connector_id,
+      status: r.status,
+      grantedScopes: JSON.parse(r.granted_scopes) as string[],
+      hasAccount: r.has_account === 1,
+      connectedAt: r.connected_at,
+      lastUsedAt: r.last_used_at,
+    }));
+  }
+
+  /** 연결한 계정. 없으면 null, 열리지 않으면 422(FieldCrypto). 보관함이 풀려 있을 때만 부른다. */
+  account(connectorId: string): AccountEnvelope | null {
+    const r = this.db.conn
+      .prepare("SELECT account_ciphertext FROM connectors WHERE connector_id = ?")
+      .get(connectorId) as { account_ciphertext: Buffer | null } | undefined;
+    if (!r?.account_ciphertext) return null;
+    return this.crypto.openJson<AccountEnvelope>(r.account_ciphertext, accountAad(connectorId));
+  }
+}
