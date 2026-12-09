@@ -136,6 +136,7 @@ function createWindow(): void {
     minHeight: 720,
     title: "RObY",
     backgroundColor: "#f4f5f7",
+    icon: join(__dirname, "..", "build-resources", "icon.png"),
     webPreferences: {
       preload: join(__dirname, "preload.js"),
       contextIsolation: true,

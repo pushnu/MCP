@@ -14,6 +14,8 @@ files:
   - dist-electron/**
   - "!dist-electron/**/*.test.js"
   - dist-renderer/**
+  # 창 아이콘(Linux·개발 실행). Windows 작업 표시줄은 exe 아이콘을 쓴다.
+  - build-resources/icon.png
 npmRebuild: false
 # 백엔드(Nest + better-sqlite3)는 asar 밖 resources/backend에 둔다. Electron 안의 Node가 직접 읽는다.
 extraResources:
@@ -33,14 +35,17 @@ win:
   target:
     - target: nsis
       arch: [x64]
-  # 코드 서명 인증서가 아직 없다(03-open-issues V-01). 서명 없이 만든다.
-  signAndEditExecutable: false
+  icon: build-resources/icon.ico
+  # 코드 서명 인증서가 아직 없다. 서명만 끄고 exe 아이콘·버전 정보는 넣는다(resedit, wine 필요 없음).
+  signExecutable: false
 nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   shortcutName: RObY
+  installerIcon: build-resources/icon.ico
+  uninstallerIcon: build-resources/icon.ico
   artifactName: RObY-Setup-${version}.${ext}
 linux:
   # 개발 PC·CI에서 실행을 확인하는 용도. 배포 대상은 Windows다.
@@ -48,3 +53,4 @@ linux:
     - target: dir
       arch: [x64]
   category: Office
+  icon: build-resources/icon.png
