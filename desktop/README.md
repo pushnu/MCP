@@ -1,11 +1,13 @@
 # RObY 데스크톱 (Electron + React)
 
 Figma "RObY — 데스크톱 UI"의 `구현 화면` 페이지를 옮긴 화면이다.
+Figma에 없는 화면(개인정보 항목, 메일·공지 직접 넣기, ICS 가져오기, 서류 준비·초안, 알림)은 같은 카드·버튼·승인 모양으로 만들었다.
 호출 순서: React 화면 → preload(`window.roby`) → Electron Main → NestJS 백엔드(`127.0.0.1`, 무작위 포트).
 
 - 화면은 세션 토큰과 포트를 모른다. Main이 백엔드를 자식 프로세스로 띄우고, 토큰을 표준 입력으로 넘기고, 요청마다 붙인다.
 - Main은 화면 요청의 method·경로·query를 검사한다(`electron/request-guard.ts`).
 - Google 로그인 주소(`https://accounts.google.com`)만 기본 브라우저로 연다.
+- 파일은 Main이 OS 대화상자로 고르고 읽거나 쓴다. 화면은 경로를 모른다(문서 추가·새 버전, 원문 파일, ICS 파일, 문서·초안 내보내기).
 
 ## 실행
 

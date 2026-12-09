@@ -6,11 +6,12 @@ const MAIN_MENU: { key: MenuKey; label: string; icon: IconName; route: Route }[]
   { key: "schedule", label: "일정", icon: "calendar", route: { name: "schedule" } },
   { key: "files", label: "내 자료", icon: "folder", route: { name: "files" } },
   { key: "history", label: "처리 기록", icon: "history", route: { name: "history" } },
+  { key: "notifications", label: "알림", icon: "bell", route: { name: "notifications" } },
 ];
 
-/** Figma "사이드바": 로고, 주 메뉴 4개, 아래쪽 설정. */
+/** Figma "사이드바": 로고, 주 메뉴, 아래쪽 설정. 알림은 Figma에 없어 같은 모양으로 더했다. */
 export function Sidebar() {
-  const { route, go } = useApp();
+  const { route, go, unreadCount } = useApp();
   const current = menuOf(route);
   return (
     <nav className="sidebar" aria-label="주 메뉴">
@@ -30,6 +31,11 @@ export function Sidebar() {
             >
               <Icon name={m.icon} />
               {m.label}
+              {m.key === "notifications" && unreadCount > 0 && (
+                <span className="menu-count" aria-label={`읽지 않은 알림 ${unreadCount}개`}>
+                  {unreadCount > 99 ? "99+" : unreadCount}
+                </span>
+              )}
             </button>
           ))}
         </div>

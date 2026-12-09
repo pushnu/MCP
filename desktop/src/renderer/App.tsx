@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { bridge } from "./api/bridge";
 import { messageOf, onApiFailure } from "./api/client";
-import { getStatus } from "./api/endpoints";
+import { getStatus, listNotifications } from "./api/endpoints";
 import type { VaultStatus } from "./api/types";
 import { AppContext, EMPTY_MAIL_STATE, type AppState, type MailState, type Route } from "./app-state";
 import { Notice } from "./components/Notice";
@@ -10,6 +10,7 @@ import { ComposeScreen } from "./screens/ComposeScreen";
 import { FilesScreen } from "./screens/FilesScreen";
 import { FindScheduleScreen } from "./screens/FindScheduleScreen";
 import { HistoryScreen } from "./screens/HistoryScreen";
+import { NotificationsScreen } from "./screens/NotificationsScreen";
 import { PrepareScreen } from "./screens/PrepareScreen";
 import { ScheduleScreen } from "./screens/ScheduleScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -26,6 +27,7 @@ export function App() {
   const [route, setRoute] = useState<Route>({ name: "work" });
   const [savedCandidateIds, setSaved] = useState<string[]>([]);
   const [mail, setMailState] = useState<MailState>(EMPTY_MAIL_STATE);
+  const [unreadCount, setUnreadCount] = useState(0);
 
   const load = useCallback(async () => {
     try {
@@ -42,6 +44,15 @@ export function App() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // 화면을 옮길 때마다 읽지 않은 알림 수를 새로 받는다(서류 준비 확인 등이 알림을 만든다).
+  const unlocked = boot.phase === "ready" && boot.vault === "UNLOCKED";
+  useEffect(() => {
+    if (!unlocked) return;
+    listNotifications({ status: "UNREAD", limit: 1 })
+      .then((r) => setUnreadCount(r.unreadCount))
+      .catch(() => undefined);
+  }, [route, unlocked]);
 
   // 어느 화면에서든 보관함이 잠겼다는 응답(423)을 받으면 잠금 해제 화면으로 간다.
   useEffect(
@@ -62,13 +73,15 @@ export function App() {
       markSaved: (id) => setSaved((prev) => (prev.includes(id) ? prev : [...prev, id])),
       mail,
       setMail: setMailState,
+      unreadCount,
+      setUnreadCount,
       locked: () => {
         // 잠그면 화면에 남은 메일 내용도 지운다.
         setMailState(EMPTY_MAIL_STATE);
         setBoot({ phase: "ready", vault: "LOCKED" });
       },
     }),
-    [route, startedAt, aiConfigured, savedCandidateIds, mail],
+    [route, startedAt, aiConfigured, savedCandidateIds, mail, unreadCount],
   );
 
   if (boot.phase === "loading") return <main className="gate" aria-busy="true" />;
@@ -120,6 +133,8 @@ function Screen({ route }: { route: Route }) {
       return <TrashScreen />;
     case "history":
       return <HistoryScreen />;
+    case "notifications":
+      return <NotificationsScreen />;
     case "settings":
       return <SettingsScreen />;
   }

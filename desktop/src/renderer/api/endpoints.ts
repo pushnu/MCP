@@ -21,8 +21,10 @@ import type {
   DraftDetail,
   EventList,
   IcsImportResponse,
+  NotificationList,
   PreparationResponse,
   TemplateItem,
+  UpdateNotificationResponse,
   ImportMailResponse,
   ImportResponse,
   MailList,
@@ -208,6 +210,14 @@ export async function exportDraft(draftId: string, fileName: string): Promise<{ 
   if ("canceled" in r) return null;
   return unwrap<{ fileName: string }>(r);
 }
+
+// I. 알림
+export const listNotifications = (q: { status?: "UNREAD" | "READ"; limit?: number; cursor?: string } = {}) =>
+  call<NotificationList>("GET", "/notifications", {
+    query: { status: q.status, limit: q.limit ?? 20, cursor: q.cursor },
+  });
+export const updateNotification = (notificationId: string, status: "UNREAD" | "READ") =>
+  call<UpdateNotificationResponse>("PATCH", `/notifications/${seg(notificationId)}`, { body: { status } });
 
 // E. 승인 (신뢰 화면에서만 부른다)
 export const createApproval = (body: {
