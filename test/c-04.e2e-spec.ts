@@ -116,7 +116,7 @@ describe("C-04 요청 분석 실행", () => {
       .set(AUTH)
       .send({ purposes: ["REQUIREMENTS", "EVENTS"] });
     expect(res.status).toBe(200);
-    return res.body as { previewId: string; payloadHash: string };
+    return { previewId: res.body.previewId as string, payloadHash: res.body.payloadHash as string };
   }
   const analyze = (body: object) => http().post("/api/analyses").set(AUTH).send(body);
   async function start(sourceId: string, extra: object = {}) {
@@ -162,12 +162,10 @@ describe("C-04 요청 분석 실행", () => {
         `event_candidates|${c.public_id}|${c.revision}|payload`,
       );
   const openResult = (analysisId: string) =>
-    t.app
-      .get(FieldCrypto)
-      .openJson<{
-        uncertainties: { target: string; reason: string }[];
-        documentRequirements: { templateId: string | null }[];
-      }>(analysisRow(analysisId).result_ciphertext!, `analyses|${analysisId.slice(4)}|1|result`);
+    t.app.get(FieldCrypto).openJson<{
+      uncertainties: { target: string; reason: string }[];
+      documentRequirements: { templateId: string | null }[];
+    }>(analysisRow(analysisId).result_ciphertext!, `analyses|${analysisId.slice(4)}|1|result`);
   const count = (table: string) => (t.db.conn.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
 
   /** H-01이 아직 없어 등록된 일정을 직접 넣는다. 출처의 수집 항목과 연결한다. */
