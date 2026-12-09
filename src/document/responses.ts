@@ -95,3 +95,32 @@ export interface CreateDraftResponse {
   approvalId: string;
   createdAt: string;
 }
+
+export interface DraftFieldResponse {
+  fieldKey: string;
+  label: string;
+  value: string | null;
+  masked: boolean;
+  source: { profileFieldId: string; revision: number } | null;
+}
+
+export interface DraftMissingItem {
+  type: "INPUT" | "ATTACHMENT";
+  requirementId: string;
+  label: string;
+  reason: Exclude<AttachmentStatus, "READY" | "OUT_OF_SCOPE">;
+}
+
+export interface DraftResponse {
+  draftId: string;
+  analysisId: string | null;
+  approvalId: string;
+  templateId: string;
+  templateVersion: number;
+  status: "CREATED" | "EXPORTED";
+  fields: DraftFieldResponse[];
+  emptyFields: DraftEmptyField[];
+  missing: DraftMissingItem[];
+  exports: { fileName: string; exportedAt: string }[];
+  createdAt: string;
+}

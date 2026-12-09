@@ -90,6 +90,11 @@ export class ProfileService {
     return { value: row.envelope.value, maskedValue: maskValue(keyOf(row.code), row.envelope.value) };
   }
 
+  /** D-04: 초안에 저장한 값을 그 항목의 키에 맞춰 가린다. */
+  mask(fieldId: string, value: string): string {
+    return maskValue(keyOf(fieldId), value);
+  }
+
   /** B-06: 이 문서(documents.public_id)를 근거로 한 항목 ID(fieldId)를 정해진 키 순서로 */
   fieldIdsBySourceDocument(documentUuid: string): string[] {
     return this.repo

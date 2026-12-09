@@ -10,8 +10,16 @@ import { ExecutionService, type ExecutionOutcome } from "../core/execution.servi
 import { DocumentVaultService } from "../document-vault/document-vault.service.js";
 import { ProfileService } from "../profile/profile.service.js";
 import { DocxRenderer } from "./docx-renderer.js";
-import { DraftRepository, type DraftInputEnvelope } from "./draft.repository.js";
-import type { CreateDraftResponse, DraftEmptyField, DraftFilledField } from "./responses.js";
+import { DraftRepository, type DraftInputEnvelope, type DraftRow } from "./draft.repository.js";
+import { MissingCheckService } from "./missing-check.service.js";
+import { PreparationRepository, type PreparationScope } from "./preparation.repository.js";
+import type {
+  CreateDraftResponse,
+  DraftEmptyField,
+  DraftFilledField,
+  DraftMissingItem,
+  DraftResponse,
+} from "./responses.js";
 import { TemplateService } from "./template.service.js";
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
@@ -32,7 +40,78 @@ export class DraftService {
     @Inject(DraftRepository) private readonly repo: DraftRepository,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(MissingCheckService) private readonly missingCheck: MissingCheckService,
+    @Inject(PreparationRepository) private readonly preparations: PreparationRepository,
   ) {}
+
+  /**
+   * D-04 초안 조회. 값은 만든 시점의 값이고 현재 프로필로 바꾸지 않는다. reveal=false면 항목 키에 맞춰 가린다.
+   * missing은 조회할 때마다 다시 계산한다.
+   */
+  get(draftId: string, reveal: boolean): DraftResponse {
+    const draft = this.repo.find(fromApiId("DRF", draftId));
+    if (!draft) throw new ApiError(404, "NOT_FOUND", "초안을 찾을 수 없습니다.");
+    const template = this.templates.draftFields(draft.templateRowId);
+    if (!template) throw new ApiError(404, "NOT_FOUND", "초안을 찾을 수 없습니다.");
+    const labelOf = new Map(template.fields.map((f) => [f.fieldKey, f.label]));
+    const filled = new Map(draft.input.fields.map((f) => [f.fieldKey, f]));
+    return {
+      draftId: toApiId("DRF", draft.publicId),
+      analysisId: draft.analysisUuid === null ? null : toApiId("ANL", draft.analysisUuid),
+      approvalId: draft.approvalUuid === null ? "" : toApiId("APR", draft.approvalUuid),
+      templateId: template.templateId,
+      templateVersion: template.version,
+      status: draft.status,
+      fields: draft.input.fields.map((f) => ({
+        fieldKey: f.fieldKey,
+        label: labelOf.get(f.fieldKey) ?? f.fieldKey,
+        value: reveal ? f.value : this.profile.mask(f.profileFieldId, f.value),
+        masked: !reveal,
+        source: { profileFieldId: f.profileFieldId, revision: f.revision },
+      })),
+      emptyFields: template.fields
+        .filter((f) => !filled.has(f.fieldKey))
+        .map((f) => ({ fieldKey: f.fieldKey, label: f.label, reason: "NOT_IN_APPROVAL" as const })),
+      missing: this.missing(draft),
+      exports: this.repo.exports(draft).map((e) => ({ fileName: e.fileName, exportedAt: toIsoSeconds(e.exportedAt) })),
+      createdAt: toIsoSeconds(draft.createdAt),
+    };
+  }
+
+  /**
+   * 지금 부족한 필수 항목. 범위는 이 분석의 가장 최근 D-02 범위, 없으면 초안에 쓴 항목만(그 칸은 값이 있어 부족하지 않다).
+   * 초안에 값이 있는 입력 칸은 세지 않는다.
+   */
+  private missing(draft: DraftRow): DraftMissingItem[] {
+    const check = draft.analysisRowId === null ? null : this.preparations.latestCheck(draft.analysisRowId);
+    if (!check) return [];
+    const scope: PreparationScope = check.scope;
+    const result = this.missingCheck.evaluate({
+      templateId: draft.templateRowId,
+      scope,
+      today: this.missingCheck.today(),
+    });
+    const used = new Set(draft.input.fields.map((f) => f.profileFieldId));
+    const lacking = (status: string) => status !== "READY" && status !== "OUT_OF_SCOPE";
+    return [
+      ...result.inputs
+        .filter((i) => i.required && lacking(i.status) && !used.has(i.key))
+        .map((i) => ({
+          type: "INPUT" as const,
+          requirementId: i.requirementId,
+          label: i.label,
+          reason: i.status as DraftMissingItem["reason"],
+        })),
+      ...result.attachments
+        .filter((a) => a.required && lacking(a.status))
+        .map((a) => ({
+          type: "ATTACHMENT" as const,
+          requirementId: a.requirementId,
+          label: a.name,
+          reason: a.status as DraftMissingItem["reason"],
+        })),
+    ];
+  }
 
   /**
    * D-03 서류 초안 생성. 승인에 고정한 칸만 복호화해 양식에 넣고, 초안을 보관함에 암호화해 저장한다.

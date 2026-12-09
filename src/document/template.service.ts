@@ -59,31 +59,35 @@ export class TemplateService {
     };
   }
 
-  /**
-   * D-03 초안: 양식 행과 입력 칸(첨부 제외)·칸 이름, 양식 파일. 없으면 null.
-   * 파일은 TemplateAssets에서만 읽는다(동기).
-   */
-  forDraft(templateId: string): {
+  /** D-03·D-04 초안: 양식 행의 버전과 입력 칸(첨부 제외)·칸 이름. 없으면 null */
+  draftFields(templateRowId: number): {
     rowId: number;
+    code: string;
     templateId: string;
     version: number;
     fields: { fieldKey: string; fieldCode: string; label: string }[];
-    docx: Buffer;
   } | null {
-    const t = this.templates.find(fromRowId("TPL", templateId));
+    const t = this.templates.find(templateRowId);
     if (!t) return null;
-    const asset = this.assets.load(t.code, t.version);
+    const labels = this.assets.labels(t.code);
     return {
       rowId: t.id,
+      code: t.code,
       templateId: `TPL_${t.id}`,
       version: t.version,
-      fields: this.templates.fields([t.id]).map((f) => ({
-        fieldKey: f.targetKey,
-        fieldCode: f.fieldCode,
-        label: asset.labels[f.targetKey] ?? f.fieldLabel,
-      })),
-      docx: asset.docx,
+      fields: this.templates
+        .fields([t.id])
+        .map((f) => ({ fieldKey: f.targetKey, fieldCode: f.fieldCode, label: labels[f.targetKey] ?? f.fieldLabel })),
     };
+  }
+
+  /**
+   * D-03 초안: draftFields와 양식 파일. 없으면 null. 파일은 TemplateAssets에서만 읽는다(동기).
+   */
+  forDraft(templateId: string): (NonNullable<ReturnType<TemplateService["draftFields"]>> & { docx: Buffer }) | null {
+    const t = this.draftFields(fromRowId("TPL", templateId));
+    if (!t) return null;
+    return { ...t, docx: this.assets.load(t.code, t.version).docx };
   }
 }
 
