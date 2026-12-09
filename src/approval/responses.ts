@@ -40,3 +40,11 @@ export type FrozenScope =
     }
   | { candidates: { candidateId: string; revision: number }[] }
   | { eventId: string; eventRevision: number; candidateId?: string; candidateRevision?: number };
+
+/** E-03 승인·거절 결정 */
+export interface DecisionResponse {
+  approvalId: string;
+  status: "APPROVED" | "REJECTED";
+  decidedAt: string;
+  expiresAt: string | null;
+}

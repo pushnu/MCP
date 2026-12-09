@@ -117,4 +117,35 @@ export class ApprovalRepository {
       )
       .all(approvalRowId) as { operationId: string; status: string; startedAt: number; finishedAt: number | null }[];
   }
+
+  /**
+   * PENDING인 승인만 결정한다. 승인이면 사용 기한(expiresAt)을 다시 잡고, 거절 사유는 암호화해 둔다.
+   * 이미 결정됐으면 false
+   */
+  decide(d: {
+    id: number;
+    publicId: string;
+    status: "APPROVED" | "REJECTED";
+    decidedAt: number;
+    expiresAt: number;
+    reason: string | null;
+  }): boolean {
+    const reason = d.reason === null ? null : this.crypto.seal(d.reason, `approvals|${d.publicId}|1|decision_reason`);
+    const { changes } = this.db.conn
+      .prepare(
+        `UPDATE approvals SET status = ?, decided_at = ?, expires_at = ?, decision_reason_ciphertext = ?
+          WHERE id = ? AND status = 'PENDING'`,
+      )
+      .run(d.status, d.decidedAt, d.expiresAt, reason, d.id);
+    return changes === 1;
+  }
+
+  /** 결정 전 승인을 INVALIDATED로 바꾼다(고정한 자료가 바뀐 경우). */
+  invalidate(id: number, reason: string): void {
+    this.db.conn
+      .prepare(
+        "UPDATE approvals SET status = 'INVALIDATED', invalidated_reason = ? WHERE id = ? AND status = 'PENDING'",
+      )
+      .run(reason, id);
+  }
 }
