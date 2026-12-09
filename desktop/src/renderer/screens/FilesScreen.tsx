@@ -1,23 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { bridge } from "../api/bridge";
 import { messageOf } from "../api/client";
-import { addDocuments, listDocuments } from "../api/endpoints";
+import { addDocuments, exportDocument, listDocuments, trashDocument } from "../api/endpoints";
 import type { DocumentItem } from "../api/types";
 import { useApp } from "../app-state";
 import { Button } from "../components/Button";
-import { Modal } from "../components/Modal";
+import { DocumentPreview } from "../components/DocumentPreview";
 import { Notice } from "../components/Notice";
 import { PageHeader } from "../components/PageHeader";
 import { formatSize, formatStamp } from "../lib/time";
 
-const NO_CONTENT_API = "보관한 파일 내용을 여는 기능은 아직 준비 중이에요.";
-
-/** 모든 보관 문서(B-05). 여러 쪽이면 끝까지 읽는다. */
-export async function loadAllDocuments(): Promise<DocumentItem[]> {
+/** 보관 문서(B-05). 여러 쪽이면 끝까지 읽는다. inTrash면 휴지통에 있는 것만. */
+export async function loadAllDocuments(inTrash = false): Promise<DocumentItem[]> {
   const out: DocumentItem[] = [];
   let cursor: string | undefined;
   for (let i = 0; i < 20; i++) {
-    const page = await listDocuments(cursor);
+    const page = await listDocuments(cursor, inTrash);
     out.push(...page.items);
     if (page.nextCursor === null) break;
     cursor = page.nextCursor;
@@ -25,7 +22,7 @@ export async function loadAllDocuments(): Promise<DocumentItem[]> {
   return out;
 }
 
-/** Figma "내 자료 · 보관한 파일": 목록(B-05) · 파일 추가(B-04) · 휴지통으로 옮기기. */
+/** Figma "내 자료 · 보관한 파일": 목록(B-05) · 파일 추가(B-04) · 미리보기·내보내기(B-09) · 휴지통으로 옮기기(B-10). */
 export function FilesScreen() {
   const { go } = useApp();
   const [docs, setDocs] = useState<DocumentItem[] | null>(null);
@@ -36,8 +33,7 @@ export function FilesScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [all, trashed] = await Promise.all([loadAllDocuments(), bridge().trash.list()]);
-      setDocs(all.filter((d) => !trashed.includes(d.documentId)));
+      setDocs(await loadAllDocuments());
     } catch (e) {
       setError(messageOf(e));
     }
@@ -70,9 +66,20 @@ export function FilesScreen() {
   async function moveToTrash(doc: DocumentItem) {
     setError(null);
     try {
-      await bridge().trash.add(doc.documentId);
+      await trashDocument(doc.documentId, doc.currentVersion);
       setInfo(`${doc.fileName}을(를) 휴지통으로 옮겼어요.`);
       await load();
+    } catch (e) {
+      setError(messageOf(e));
+    }
+  }
+
+  async function exportFile(doc: DocumentItem) {
+    setError(null);
+    setInfo(null);
+    try {
+      const saved = await exportDocument(doc.documentId, doc.fileName);
+      if (saved !== null) setInfo(`${saved}(으)로 내보냈어요.`);
     } catch (e) {
       setError(messageOf(e));
     }
@@ -111,57 +118,16 @@ export function FilesScreen() {
               </div>
               <div className="actions">
                 <Button onClick={() => setPreviewing(d)}>미리보기</Button>
-                <Button disabled title={NO_CONTENT_API}>
-                  내보내기
-                </Button>
+                <Button onClick={() => void exportFile(d)}>내보내기</Button>
                 <Button onClick={() => void moveToTrash(d)}>휴지통으로 옮기기</Button>
               </div>
             </div>
           </div>
         ))}
       </section>
-      {previewing !== null && <DocumentPreview doc={previewing} onClose={() => setPreviewing(null)} />}
+      {previewing !== null && (
+        <DocumentPreview doc={previewing} onClose={() => setPreviewing(null)} onExport={(d) => void exportFile(d)} />
+      )}
     </main>
-  );
-}
-
-/**
- * Figma "내 자료 · PDF 미리보기" 창. 백엔드에 파일 내용을 돌려주는 API가 없어
- * 페이지 대신 보관 정보만 보여주고 페이지 넘기기는 막아 둔다.
- */
-function DocumentPreview({ doc, onClose }: { doc: DocumentItem; onClose: () => void }) {
-  return (
-    <Modal title={doc.fileName} onClose={onClose}>
-      <div className="row">
-        <Button disabled>이전 페이지</Button>
-        <span className="pager">- / -</span>
-        <Button disabled>다음 페이지</Button>
-      </div>
-      <div className="sheet">
-        <h3 className="mail-subject" style={{ fontSize: 25 }}>
-          {doc.title}
-        </h3>
-        <p className="row-sub" style={{ fontSize: 13 }}>
-          {NO_CONTENT_API}
-        </p>
-        <div className="divider" />
-        <div className="kv">
-          <span className="kv-key">파일 형식</span>
-          <span className="kv-value">{doc.mimeType}</span>
-        </div>
-        <div className="kv">
-          <span className="kv-key">크기</span>
-          <span className="kv-value">{formatSize(doc.sizeBytes)}</span>
-        </div>
-        <div className="kv">
-          <span className="kv-key">버전</span>
-          <span className="kv-value">{doc.currentVersion}</span>
-        </div>
-        <div className="kv">
-          <span className="kv-key">보관한 때</span>
-          <span className="kv-value">{formatStamp(doc.updatedAt)}</span>
-        </div>
-      </div>
-    </Modal>
   );
 }

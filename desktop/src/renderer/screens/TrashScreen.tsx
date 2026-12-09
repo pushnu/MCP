@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { bridge } from "../api/bridge";
 import { messageOf } from "../api/client";
-import { deleteDocument } from "../api/endpoints";
+import { deleteDocument, restoreDocument } from "../api/endpoints";
 import type { DocumentItem } from "../api/types";
 import { useApp } from "../app-state";
 import { Button } from "../components/Button";
@@ -11,8 +10,8 @@ import { formatSize, formatStamp } from "../lib/time";
 import { loadAllDocuments } from "./FilesScreen";
 
 /**
- * Figma "내 자료 · 휴지통". 휴지통은 이 PC(Electron Main)가 기억하는 목록이다.
- * 복원은 목록에서 빼고, 영구 삭제는 확인을 받은 뒤 B-08로 지운다.
+ * Figma "내 자료 · 휴지통". 목록은 B-05(inTrash), 복원은 B-11,
+ * 영구 삭제는 확인을 받은 뒤 B-08로 지운다.
  */
 export function TrashScreen() {
   const { go } = useApp();
@@ -23,11 +22,7 @@ export function TrashScreen() {
 
   const load = useCallback(async () => {
     try {
-      const [all, trashed] = await Promise.all([loadAllDocuments(), bridge().trash.list()]);
-      // 다른 곳에서 이미 지운 문서는 휴지통 목록에서도 정리한다.
-      const alive = new Set(all.map((d) => d.documentId));
-      await Promise.all(trashed.filter((id) => !alive.has(id)).map((id) => bridge().trash.remove(id)));
-      setDocs(all.filter((d) => trashed.includes(d.documentId)));
+      setDocs(await loadAllDocuments(true));
     } catch (e) {
       setError(messageOf(e));
     }
@@ -39,16 +34,19 @@ export function TrashScreen() {
 
   async function restore(doc: DocumentItem) {
     setError(null);
-    await bridge().trash.remove(doc.documentId);
-    setInfo(`${doc.fileName}을(를) 내 자료로 복원했어요.`);
-    await load();
+    try {
+      await restoreDocument(doc.documentId, doc.currentVersion);
+      setInfo(`${doc.fileName}을(를) 내 자료로 복원했어요.`);
+      await load();
+    } catch (e) {
+      setError(messageOf(e));
+    }
   }
 
   async function purge(doc: DocumentItem) {
     setError(null);
     try {
       await deleteDocument(doc.documentId, doc.currentVersion);
-      await bridge().trash.remove(doc.documentId);
       setConfirming(null);
       setInfo(`${doc.fileName}을(를) 영구 삭제했어요.`);
       await load();
@@ -80,7 +78,7 @@ export function TrashScreen() {
               <div className="row-info">
                 <p className="row-title">{d.fileName}</p>
                 <p className="row-sub">
-                  {formatSize(d.sizeBytes)} · {formatStamp(d.updatedAt)}
+                  {formatSize(d.sizeBytes)} · {formatStamp(d.trashedAt ?? d.updatedAt)}
                 </p>
               </div>
               {confirming === d.documentId ? (

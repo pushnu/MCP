@@ -180,12 +180,24 @@ function nextDate(year: number, month: number, day: number): string {
 
 export type PatchResult = { ok: true; body: Record<string, unknown> } | { ok: false; message: string };
 
+/** 종료 시간을 고르지 않은 시간 일정의 길이(분). G-05·G-07은 EVENT에 종료 시각이 있어야 한다. */
+export const DEFAULT_EVENT_MINUTES = 60;
+
+/** 시각 한 점(마감·준비 알림). 종료 시각을 보내지 않는다. */
+const POINT_KINDS = new Set(["DEADLINE", "REMINDER"]);
+
+function addMinutes(date: string, minutes: number): string {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const t = new Date(Date.UTC(y, m - 1, d) + minutes * 60 * 1000);
+  return `${dateKey(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())}T${pad(t.getUTCHours())}:${pad(t.getUTCMinutes())}:00${KST_OFFSET}`;
+}
+
 /**
- * 입력 칸을 G-05 본문으로 바꾼다.
- * - 시작 시간이 없으면 종일 일정: start=날짜, end=다음 날(G-05 처리 규칙).
- * - 시작 시간이 있으면 +09:00 오프셋과 Asia/Seoul을 함께 보낸다. 종료 시간은 선택이다.
+ * 입력 칸을 G-05·G-07 본문의 공통 값으로 바꾼다.
+ * - 시작 시간이 없으면 종일 일정: start=날짜, end=다음 날.
+ * - 시작 시간이 있으면 +09:00 시각과 Asia/Seoul. 종료를 고르지 않으면 1시간 뒤로 둔다(마감은 종료 없음).
  */
-export function candidatePatch(f: ScheduleForm, revision: number): PatchResult {
+export function scheduleBody(f: ScheduleForm, kind: string = "EVENT"): PatchResult {
   const title = f.title.trim();
   if (title === "") return { ok: false, message: "일정 제목을 입력해 주세요." };
   if (title.length > 200) return { ok: false, message: "일정 제목은 200자까지 쓸 수 있어요." };
@@ -195,26 +207,33 @@ export function candidatePatch(f: ScheduleForm, revision: number): PatchResult {
   const month = f.month as number;
   const day = f.day as number;
   const date = dateKey(year, month, day);
-  const base = { revision, title, location: f.location.trim(), timeZone: "Asia/Seoul" };
+  const base = { title, location: f.location.trim(), timeZone: "Asia/Seoul" };
 
   if (!hasStartTime(f)) {
     if (partialStart(f) || partialEnd(f))
       return { ok: false, message: "시작 시간을 오전/오후·시·분 모두 골라 주세요." };
     return { ok: true, body: { ...base, allDay: true, start: date, end: nextDate(year, month, day) } };
   }
-  const startH = toTwentyFour(f.startAmPm, f.startHour as number);
-  const start = `${date}T${pad(startH)}:${pad(f.startMinute as number)}:00${KST_OFFSET}`;
-  let end: string | null = null;
+  const startMinutes = toTwentyFour(f.startAmPm, f.startHour as number) * 60 + (f.startMinute as number);
+  const start = addMinutes(date, startMinutes);
+  if (POINT_KINDS.has(kind)) return { ok: true, body: { ...base, allDay: false, start, end: null } };
+  let end: string;
   if (hasEndTime(f)) {
-    const endH = toTwentyFour(f.endAmPm, f.endHour as number);
-    if (endH * 60 + (f.endMinute as number) <= startH * 60 + (f.startMinute as number)) {
-      return { ok: false, message: "종료 시간은 시작 시간보다 늦어야 해요." };
-    }
-    end = `${date}T${pad(endH)}:${pad(f.endMinute as number)}:00${KST_OFFSET}`;
+    const endMinutes = toTwentyFour(f.endAmPm, f.endHour as number) * 60 + (f.endMinute as number);
+    if (endMinutes <= startMinutes) return { ok: false, message: "종료 시간은 시작 시간보다 늦어야 해요." };
+    end = addMinutes(date, endMinutes);
   } else if (partialEnd(f)) {
     return { ok: false, message: "종료 시간을 오전/오후·시·분 모두 골라 주세요." };
+  } else {
+    end = addMinutes(date, startMinutes + DEFAULT_EVENT_MINUTES);
   }
   return { ok: true, body: { ...base, allDay: false, start, end } };
+}
+
+/** G-05 일정 후보 수정 본문 */
+export function candidatePatch(f: ScheduleForm, revision: number, kind: string = "EVENT"): PatchResult {
+  const r = scheduleBody(f, kind);
+  return r.ok ? { ok: true, body: { revision, ...r.body } } : r;
 }
 
 // 월간 달력
