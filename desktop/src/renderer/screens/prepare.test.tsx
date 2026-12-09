@@ -206,7 +206,8 @@ describe("초안 (E-01·E-03·D-03·D-04·D-05)", () => {
 
     const card = await screen.findByRole("region", { name: "초안" });
     expect(await within(card).findByText("김*비")).toBeTruthy();
-    expect(within(card).getByText("비어 있음 · 승인에 넣지 않은 칸")).toBeTruthy();
+    expect(within(card).getByText("비어 있음 · 내보낸 파일에 직접 적어 주세요")).toBeTruthy();
+    expect(within(card).getByText(/빈 칸은 초안에 넣지 않았어요/)).toBeTruthy();
     expect(within(card).getByText("아직 부족한 필수 항목")).toBeTruthy();
     await userEvent.click(within(card).getByRole("button", { name: "값 보기" }));
     expect(await within(card).findByText("김로비")).toBeTruthy();
