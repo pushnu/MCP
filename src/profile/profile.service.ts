@@ -55,6 +55,23 @@ export class ProfileService {
     };
   }
 
+  /**
+   * E-01 승인 요약: 항목 코드(fieldId)마다 화면 이름과 현재 revision. 값은 열지만 돌려주지 않는다.
+   * 저장되지 않은 항목이 있으면 404
+   */
+  approvalFields(codes: string[]): { fieldId: string; label: string; revision: number }[] {
+    return codes.map((code) => {
+      const r = this.repo.findOne(code);
+      if (!r) throw new ApiError(404, "NOT_FOUND", "개인정보 항목을 찾을 수 없습니다.");
+      const key = keyOf(r.code);
+      return {
+        fieldId: r.code,
+        label: key === "CUSTOM" ? (r.envelope.label ?? r.typeLabel) : r.typeLabel,
+        revision: r.revision,
+      };
+    });
+  }
+
   /** B-06: 이 문서(documents.public_id)를 근거로 한 항목 ID(fieldId)를 정해진 키 순서로 */
   fieldIdsBySourceDocument(documentUuid: string): string[] {
     return this.repo

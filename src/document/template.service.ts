@@ -1,4 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { ApiError } from "../common/api-error.js";
+import { fromRowId } from "../common/ids.js";
 import type { TemplateListResponse, TemplateResponse } from "./responses.js";
 import { TemplateAssets } from "./template-assets.js";
 import { TemplateRepository } from "./template.repository.js";
@@ -35,6 +37,26 @@ export class TemplateService {
       };
     });
     return { items };
+  }
+
+  /**
+   * E-01 승인: 양식 하나의 제목·버전과 입력 칸(target_key → field_code). 없으면 404
+   * 첨부 요구사항은 칸이 아니므로 빠진다.
+   */
+  forApproval(templateId: string): {
+    templateId: string;
+    title: string;
+    version: number;
+    fields: { fieldKey: string; fieldCode: string }[];
+  } {
+    const t = this.templates.find(fromRowId("TPL", templateId));
+    if (!t) throw new ApiError(404, "NOT_FOUND", "양식을 찾을 수 없습니다.");
+    return {
+      templateId: `TPL_${t.id}`,
+      title: t.title,
+      version: t.version,
+      fields: this.templates.fields([t.id]).map((f) => ({ fieldKey: f.targetKey, fieldCode: f.fieldCode })),
+    };
   }
 }
 

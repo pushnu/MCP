@@ -66,6 +66,29 @@ export class CalendarCheckService {
     });
   }
 
+  /** [start, end)와 겹치는 EVENT 종류 로컬 일정. exclude(DB 행 번호)는 뺀다. H-03처럼 일정 자체를 옮길 때도 쓴다. */
+  eventConflicts(start: number, end: number, exclude: number[] = []): CandidateConflict[] {
+    return this.events
+      .overlappingEvents(start, end)
+      .filter((e) => !exclude.includes(e.id))
+      .map((e) => {
+        const t = formatTimes(e.kind, e.startUtc, e.endUtc, e.timeZone, e.allDayStartOn, e.allDayEndOn);
+        return {
+          eventId: toApiId("EVT", e.publicId),
+          candidateId: null,
+          title: e.title,
+          start: t.start,
+          end: t.end,
+          overlapMinutes: overlapMinutes(start, end, e.startUtc, e.endUtc),
+        };
+      });
+  }
+
+  /** 후보가 그 출처 항목의 최신 버전인지 */
+  isLatestVersion(c: CheckCandidate): boolean {
+    return this.candidates.isLatestVersion(c.id);
+  }
+
   /** 후보들의 검사용 값. 없는 ID는 빠진다(E-01·H-01이 쓴다). */
   records(candidateIds: string[]): CheckCandidate[] {
     return this.candidates.findForCheck(candidateIds.map((id) => fromApiId("CND", id)));
@@ -116,18 +139,8 @@ export class CalendarCheckService {
     const conflicts: CandidateConflict[] = [];
     if (c.kind === "EVENT" && c.changeType !== "CANCEL" && c.startUtc !== null && c.endUtc !== null) {
       const [start, end] = [c.startUtc, c.endUtc];
-      for (const e of this.events.overlappingEvents(start, end)) {
-        if (e.id === excluded || dupEvents.has(e.id)) continue;
-        const t = formatTimes(e.kind, e.startUtc, e.endUtc, e.timeZone, e.allDayStartOn, e.allDayEndOn);
-        conflicts.push({
-          eventId: toApiId("EVT", e.publicId),
-          candidateId: null,
-          title: e.title,
-          start: t.start,
-          end: t.end,
-          overlapMinutes: overlapMinutes(start, end, e.startUtc, e.endUtc),
-        });
-      }
+      const skip = [...dupEvents, ...(excluded === null ? [] : [excluded])];
+      conflicts.push(...this.eventConflicts(start, end, skip));
       for (const o of peers) {
         if (o.kind !== "EVENT" || o.startUtc === null || o.endUtc === null) continue;
         if (dupCandidates.has(o.id) || sameSourceAndTime(c, o)) continue;

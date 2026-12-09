@@ -94,6 +94,13 @@ export class DocumentVaultService {
     };
   }
 
+  /** E-01 승인 요약: 문서 제목과 현재 버전. 없으면 null */
+  versionOf(documentId: string): { documentId: string; title: string; version: number } | null {
+    const d = this.repo.findCurrent(fromApiId("DOC", documentId));
+    if (!d) return null;
+    return { documentId: toApiId("DOC", d.publicId), title: d.envelope.title, version: d.currentVersion };
+  }
+
   /** B-06 보관 문서 상세 조회. 파일 무결성 실패는 예외가 아니라 integrity 값으로 알린다. */
   get(documentId: string, verify: boolean): DocumentDetailResponse {
     const uuid = fromApiId("DOC", documentId);

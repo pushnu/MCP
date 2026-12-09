@@ -57,6 +57,8 @@ export interface CheckCandidate {
   allDayEndOn: string | null;
   confirmationReasons: string[];
   title: string;
+  location: string | null;
+  description: string | null;
   externalUid: string | null;
   sourceItemId: number;
   calendarSourceId: number;
@@ -276,6 +278,8 @@ export class CandidateRepository {
         allDayEndOn: r.all_day_end_on,
         confirmationReasons: JSON.parse(r.confirmation_reasons) as string[],
         title: envelope.title,
+        location: envelope.location,
+        description: envelope.description,
         externalUid: envelope.externalUid,
         sourceItemId: r.source_item_id,
         calendarSourceId: r.calendar_source_id,
