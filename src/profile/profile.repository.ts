@@ -122,6 +122,28 @@ export class ProfileRepository {
     return row ? this.toRow(row) : null;
   }
 
+  /**
+   * D-02 준비 상태 확인용 항목 하나. 없거나 FORM 분류면 null.
+   * 복호화에 실패하면 envelope가 null이다(예외를 던지지 않는다).
+   */
+  findForCheck(code: string): { validUntil: string | null; envelope: FieldEnvelope | null } | null {
+    const row = this.db.conn
+      .prepare(
+        `SELECT f.value_ciphertext, f.revision, f.valid_until FROM personal_fields f
+           JOIN field_types t ON t.code = f.field_code
+          WHERE f.field_code = ? AND t.category <> 'FORM'`,
+      )
+      .get(code) as { value_ciphertext: Buffer; revision: number; valid_until: string | null } | undefined;
+    if (!row) return null;
+    let envelope: FieldEnvelope | null;
+    try {
+      envelope = this.crypto.openJson<FieldEnvelope>(row.value_ciphertext, fieldAad(code, row.revision));
+    } catch {
+      envelope = null;
+    }
+    return { validUntil: row.valid_until, envelope };
+  }
+
   /** 개인정보 항목의 revision. 없거나 FORM 분류면 null. 값을 열지 않는다. */
   revisionOf(code: string): number | null {
     const row = this.db.conn

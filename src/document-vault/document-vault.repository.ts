@@ -300,6 +300,18 @@ export class DocumentVaultRepository {
    * WAL에 남은 지운 페이지 조각을 줄이려고 체크포인트를 시도한다. 트랜잭션 밖에서 부른다.
    * 다른 연결이 읽는 중이면 다 못 비울 수 있어 결과를 따지지 않는다.
    */
+  /** D-02: 한 종류의 문서를 발급일 내림차순(없으면 뒤), id 내림차순으로. 암호문은 열지 않는다. */
+  listByType(
+    docType: string,
+  ): { publicId: string; version: number; issuedOn: string | null; expiresOn: string | null }[] {
+    return this.db.conn
+      .prepare(
+        `SELECT public_id AS publicId, current_version AS version, issued_on AS issuedOn, expires_on AS expiresOn
+           FROM documents WHERE document_type_code = ? ORDER BY issued_on IS NULL, issued_on DESC, id DESC`,
+      )
+      .all(docType) as { publicId: string; version: number; issuedOn: string | null; expiresOn: string | null }[];
+  }
+
   /** 만료일이 until 이하인 문서 (만료 알림용). 종류 이름은 암호화하지 않은 document_types.label */
   expiringBy(until: string): { publicId: string; typeLabel: string; expiresOn: string }[] {
     return this.db.conn

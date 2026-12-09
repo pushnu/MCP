@@ -3,7 +3,7 @@ import { join } from "node:path";
 import request from "supertest";
 import { TemplateAssets } from "../src/document/template-assets.js";
 import { AUTH, createTestApp, type TestApp } from "./support/test-app.js";
-import { seedTemplates, TemplateFixture } from "./support/templates.js";
+import { PARTICIPANT_LABELS, seedTemplates, TemplateFixture } from "./support/templates.js";
 
 const URL = "/api/templates";
 
@@ -41,7 +41,7 @@ describe("D-01 서류 양식 목록 조회", () => {
           fields: [
             { fieldKey: "participant_name", label: "참가자 이름", required: true, profileKey: "NAME" },
             { fieldKey: "participant_phone", label: "연락처", required: true, profileKey: "PHONE" },
-            { fieldKey: "participant_email", label: "이메일", required: false, profileKey: "EMAIL" },
+            { fieldKey: "participant_email", label: "이메일", required: true, profileKey: "EMAIL" },
             { fieldKey: "written_date", label: "작성일", required: true, profileKey: null },
           ],
         },
@@ -59,7 +59,7 @@ describe("D-01 서류 양식 목록 조회", () => {
   it("첨부 요구는 fields에 없다", async () => {
     const res = await list();
     const keys = (res.body.items[0].fields as { fieldKey: string }[]).map((f) => f.fieldKey);
-    expect(keys).not.toContain("id_card_copy");
+    expect(keys).not.toContain("pre_assignment");
   });
 
   it("keyword로 양식 이름을 찾는다", async () => {
@@ -94,7 +94,7 @@ describe("D-01 서류 양식 목록 조회", () => {
 
     const old = t.app.get(TemplateAssets).load("PARTICIPANT_INFO", 1);
     expect(old.docx.length).toBeGreaterThan(0);
-    expect(old.labels).toEqual({ participant_name: "참가자 이름", written_date: "작성일" });
+    expect(old.labels).toEqual(PARTICIPANT_LABELS);
   });
 
   it("양식이 하나도 없으면 빈 목록", async () => {

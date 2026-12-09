@@ -70,6 +70,23 @@ export class ProfileService {
     return this.repo.findAll({}).map((r) => ({ key: keyOf(r.code), value: r.envelope.value }));
   }
 
+  /**
+   * D-02 준비 상태 확인: 항목 하나가 준비됐는지. 범위 확인은 부르는 쪽이 먼저 한다.
+   * 행이 없으면 MISSING, valid_until < 오늘이면 EXPIRED, 복호화까지 성공하면 READY(마스킹 값).
+   * 복호화 실패는 MISSING으로 센다.
+   */
+  preparationStatus(
+    code: string,
+    today: string,
+  ): { status: "READY" | "MISSING" | "EXPIRED"; fieldId: string | null; maskedValue: string | null } {
+    const row = this.repo.findForCheck(code);
+    if (!row) return { status: "MISSING", fieldId: null, maskedValue: null };
+    if (row.validUntil !== null && row.validUntil < today)
+      return { status: "EXPIRED", fieldId: code, maskedValue: null };
+    if (!row.envelope) return { status: "MISSING", fieldId: null, maskedValue: null };
+    return { status: "READY", fieldId: code, maskedValue: maskValue(keyOf(code), row.envelope.value) };
+  }
+
   /** B-02 개인정보 항목 일괄 저장. 한 건이라도 실패하면 아무것도 저장하지 않는다. */
   save(items: SaveFieldItem[]): SaveFieldsResponse {
     this.checkBeforeTx(items);

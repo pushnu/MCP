@@ -7,7 +7,7 @@ import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { SourceService } from "../source/source.service.js";
 import { toZonedIso } from "../calendar/time.js";
-import { AnalysisRepository } from "./analysis.repository.js";
+import { AnalysisRepository, type AnalysisResultEnvelope } from "./analysis.repository.js";
 import { CandidateRepository } from "./candidate.repository.js";
 import { AnalysisRunner } from "./analysis.runner.js";
 import type { CreateAnalysisDto } from "./dto/create-analysis.dto.js";
@@ -76,6 +76,26 @@ export class AnalysisService {
     });
     this.runner.schedule(publicId);
     return { analysisId, status: "QUEUED", sourceId: toApiId("SRC", source.sourceUuid), createdAt: toIsoSeconds(now) };
+  }
+
+  /**
+   * D-02 준비 상태 확인에 쓰는 분석 정보. 없으면 404.
+   * 결과는 SUCCEEDED일 때만 있다(그 밖이면 documentRequirements는 빈 배열).
+   */
+  forPreparation(analysisId: string): {
+    rowId: number;
+    status: string;
+    templateRowId: number | null;
+    documentRequirements: AnalysisResultEnvelope["documentRequirements"];
+  } {
+    const a = this.repo.find(fromApiId("ANL", analysisId));
+    if (!a) throw new ApiError(404, "NOT_FOUND", "분석을 찾을 수 없습니다.");
+    return {
+      rowId: a.id,
+      status: a.status,
+      templateRowId: a.templateRowId,
+      documentRequirements: a.result?.documentRequirements ?? [],
+    };
   }
 
   /** C-05 분석 결과 조회. 실패도 200에 error로 알린다. 후보는 지금 값을 읽는다. */
