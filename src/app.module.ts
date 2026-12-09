@@ -9,6 +9,7 @@ import { ConnectorModule } from "./connector/connector.module.js";
 import { CoreModule, type CoreOptions } from "./core/core.module.js";
 import { DocumentModule } from "./document/document.module.js";
 import { DocumentVaultModule } from "./document-vault/document-vault.module.js";
+import { MailModule } from "./mail/mail.module.js";
 import { NotificationModule } from "./notification/notification.module.js";
 import { ProfileModule } from "./profile/profile.module.js";
 import { SourceModule } from "./source/source.module.js";
@@ -35,6 +36,7 @@ export class AppModule {
         DocumentModule,
         CalendarModule,
         ConnectorModule,
+        MailModule,
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.

@@ -17,6 +17,11 @@ import {
 } from "./source.repository.js";
 import { detectSourceFileType, extractText, SOURCE_MIME_TYPES, type ExtractedAttachment } from "./text-extractor.js";
 
+/** sources.external_id_hmac(Gmail 메일 ID)의 HMAC 용도 */
+export const GMAIL_MESSAGE_HMAC = "gmail-message";
+/** sources.thread_hmac(Gmail 스레드 ID)의 HMAC 용도 */
+export const GMAIL_THREAD_HMAC = "gmail-thread";
+
 /** 출처 본문의 최대 글자 수 */
 export const MAX_SOURCE_CHARS = 100_000;
 
@@ -169,6 +174,12 @@ export class SourceService {
   /** C-04: 같은 Gmail 스레드에 속한 출처들의 calendar_sources.id */
   calendarSourceIdsInThread(threadHmac: Buffer): number[] {
     return this.repo.calendarSourceIdsInThread(threadHmac);
+  }
+
+  /** F-05: Gmail 메일 ID로 이미 가져온 출처 ID(SRC_…). 없으면 null */
+  importedGmailSourceId(messageId: string): string | null {
+    const publicId = this.repo.publicIdByExternalHmac(this.crypto.hmac(messageId, GMAIL_MESSAGE_HMAC));
+    return publicId === null ? null : toApiId("SRC", publicId);
   }
 
   /** C-05: 출처 public_id와 본문 지문 */
