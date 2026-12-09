@@ -5,11 +5,14 @@ import type { DocumentDraftScope } from "../approval/approval-scope.js";
 import { AuditService } from "../audit/audit.service.js";
 import { ApiError } from "../common/api-error.js";
 import { fromApiId, toApiId } from "../common/ids.js";
+import { localDate } from "../calendar/time.js";
 import { Clock } from "../core/clock.js";
+import { Db } from "../core/db.js";
 import { ExecutionService, type ExecutionOutcome } from "../core/execution.service.js";
 import { DocumentVaultService } from "../document-vault/document-vault.service.js";
 import { ProfileService } from "../profile/profile.service.js";
 import { DocxRenderer } from "./docx-renderer.js";
+import type { ExportDraftDto } from "./dto/export-draft.dto.js";
 import { DraftRepository, type DraftInputEnvelope, type DraftRow } from "./draft.repository.js";
 import { MissingCheckService } from "./missing-check.service.js";
 import { PreparationRepository, type PreparationScope } from "./preparation.repository.js";
@@ -42,7 +45,47 @@ export class DraftService {
     @Inject(Clock) private readonly clock: Clock,
     @Inject(MissingCheckService) private readonly missingCheck: MissingCheckService,
     @Inject(PreparationRepository) private readonly preparations: PreparationRepository,
+    @Inject(Db) private readonly db: Db,
   ) {}
+
+  /**
+   * D-05 초안 DOCX 내보내기. 확인이 없으면 403. 파일을 먼저 열어 본 뒤 한 트랜잭션에서
+   * 이력·상태·감사 기록을 남긴다. 기록은 '내보내기를 요청해 파일을 전달함'을 뜻한다.
+   */
+  export(draftId: string, dto: ExportDraftDto): { file: Buffer; fileName: string } {
+    if (!dto.confirmPlaintextExport) {
+      throw new ApiError(403, "EXPORT_NOT_CONFIRMED", "보관함 밖으로 내보내기 확인이 필요합니다.");
+    }
+    const draft = this.repo.find(fromApiId("DRF", draftId));
+    if (!draft) throw new ApiError(404, "NOT_FOUND", "초안을 찾을 수 없습니다.");
+    const file = this.repo.file(draft);
+    const now = this.clock.now();
+    const fileName = dto.fileName ?? this.defaultFileName(draft.templateRowId, now);
+    const apiId = toApiId("DRF", draft.publicId);
+    this.db.tx(() => {
+      this.repo.recordExport(draft, fileName, now);
+      this.audit.write({
+        actor: "USER",
+        channel: "HTTP",
+        action: "DRAFT_EXPORTED",
+        result: "SUCCEEDED",
+        targetType: "DRAFT",
+        targetId: apiId,
+      });
+    });
+    return { file, fileName };
+  }
+
+  /** 기본 이름 '양식이름_날짜.docx'. 공백은 _로, 파일 이름에 쓸 수 없는 글자는 뺀다. */
+  private defaultFileName(templateRowId: number, now: number): string {
+    const title = this.templates.draftFields(templateRowId)?.title ?? "서류_초안";
+    const safe =
+      title
+        .replace(/[\\/:*?"<>|\r\n]/g, "")
+        .trim()
+        .replace(/\s+/g, "_") || "서류_초안";
+    return `${safe.slice(0, 100)}_${localDate(now)}.docx`;
+  }
 
   /**
    * D-04 초안 조회. 값은 만든 시점의 값이고 현재 프로필로 바꾸지 않는다. reveal=false면 항목 키에 맞춰 가린다.
