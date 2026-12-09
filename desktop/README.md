@@ -24,10 +24,30 @@ npm run dev     # Vite 개발 서버 + Electron
 npm start       # 빌드 후 Electron
 ```
 
+Node를 따로 설치하지 않는다. Main은 Electron 실행 파일을 `ELECTRON_RUN_AS_NODE=1`로 한 번 더 띄워 그 안의 Node(Electron 45 = Node 24)로 백엔드를 돌린다.
+better-sqlite3는 N-API 미리 빌드 파일이라 Electron 안에서도 다시 빌드하지 않고 열린다(`electron/launch.ts`).
+
 | 환경 변수 | 기본값 | 뜻 |
 | --- | --- | --- |
-| `ROBY_NODE_PATH` | `node` | 백엔드를 실행할 Node 24. Electron 내장 Node는 better-sqlite3 ABI가 달라 쓰지 않는다 |
-| `ROBY_BACKEND_ENTRY` | `../dist/main.js` | 백엔드 진입 파일 |
+| `ROBY_NODE_PATH` | (없음: Electron 내장 Node) | 다른 Node로 백엔드를 띄울 때 |
+| `ROBY_BACKEND_ENTRY` | 개발: `../dist/main.js`, 설치본: `resources/backend/dist/main.js` | 백엔드 진입 파일 |
+| `ROBY_DB_PATH` | `%APPDATA%/RObY/roby.db` | 백엔드 DB 위치. 시연·시험할 때 임시 경로로 바꾼다 |
+
+## 설치 파일 만들기
+
+```bash
+npm run package:win      # release/RObY-Setup-<버전>.exe (Windows에서)
+npm run package:linux    # release/linux-unpacked (개발 PC에서 실행 확인용)
+npm run smoke:package -- release/win-unpacked/roby.exe   # 설치본 안의 백엔드가 응답하는지
+```
+
+1. 화면·Main을 빌드한다(`npm run build`).
+2. `scripts/stage-backend.mjs`가 저장소 루트의 백엔드를 빌드하고, 빌드 결과와 운영 의존성을 `build/backend`에 모은다. better-sqlite3는 대상 플랫폼 파일만 남긴다. 네트워크를 쓰지 않는다.
+3. electron-builder(`electron-builder.yml`)가 화면·Main은 `app.asar`에, 백엔드는 `resources/backend`에 넣는다.
+
+- Windows 설치 파일(NSIS)은 Windows에서 만든다. Linux에서 만들려면 wine이 필요하다. CI의 `package` 작업이 `windows-latest`에서 만들어 artifact로 올린다.
+- 코드 서명 인증서가 아직 없어 서명하지 않는다(`signAndEditExecutable: false`). Windows SmartScreen 경고가 뜰 수 있다.
+- 자동 업데이트는 쓰지 않는다(`publish: null`).
 
 ## 명령
 
@@ -35,5 +55,6 @@ npm start       # 빌드 후 Electron
 | --- | --- |
 | `npm run check` | 타입 검사 + 포맷·lint + 시험. 커밋 전 필수 |
 | `npm run format` | 포맷 정리 |
+| `npm run package:win` / `package:linux` | 설치 파일 만들기(위 참고) |
 
 시험 파일은 `*.test.ts(x)`다(루트 Vitest의 `*.spec.ts`와 겹치지 않게). 화면 시험은 가짜 `window.roby`(`src/renderer/test/fake-bridge.ts`)를 쓰고 실제 네트워크를 부르지 않는다.
