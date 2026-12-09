@@ -42,6 +42,28 @@ export interface CandidateFilter {
   needsConfirmation?: boolean;
 }
 
+/** G-06 충돌·중복 검사에 쓰는 후보 값 (DB 행 번호 포함) */
+export interface CheckCandidate {
+  id: number;
+  publicId: string;
+  revision: number;
+  kind: string;
+  changeType: "CREATE" | "UPDATE" | "CANCEL";
+  status: string;
+  startUtc: number | null;
+  endUtc: number | null;
+  timeZone: string | null;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+  confirmationReasons: string[];
+  title: string;
+  externalUid: string | null;
+  sourceItemId: number;
+  calendarSourceId: number;
+  targetEventId: number | null;
+  resultEventUuid: string | null;
+}
+
 /** 사용자 수정(G-05) 저장 값. revision은 수정 전 버전 */
 export interface CandidateUpdate {
   id: number;
@@ -201,6 +223,73 @@ export class CandidateRepository {
       allDayEndOn: r.all_day_end_on,
       envelope: this.crypto.openJson<EventEnvelope>(r.payload_ciphertext, eventAad(r.public_id, r.revision)),
     }));
+  }
+
+  /** G-06 검사에 쓰는 후보 값. 없는 ID는 빠진다. */
+  findForCheck(uuids: string[]): CheckCandidate[] {
+    if (uuids.length === 0) return [];
+    const rows = this.db.conn
+      .prepare(
+        `SELECT c.id, c.public_id, c.revision, c.kind, c.change_type, c.status, c.start_utc, c.end_utc, c.time_zone,
+                c.all_day_start_on, c.all_day_end_on, c.confirmation_reasons, c.payload_ciphertext, c.source_item_id,
+                s.source_id AS calendar_source_id, c.target_event_id, re.public_id AS result_event_uuid
+           FROM event_candidates c
+           JOIN calendar_source_items s ON s.id = c.source_item_id
+           LEFT JOIN calendar_events re ON re.id = c.result_event_id
+          WHERE c.public_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(uuids)) as {
+      id: number;
+      public_id: string;
+      revision: number;
+      kind: string;
+      change_type: "CREATE" | "UPDATE" | "CANCEL";
+      status: string;
+      start_utc: number | null;
+      end_utc: number | null;
+      time_zone: string | null;
+      all_day_start_on: string | null;
+      all_day_end_on: string | null;
+      confirmation_reasons: string;
+      payload_ciphertext: Buffer;
+      source_item_id: number;
+      calendar_source_id: number;
+      target_event_id: number | null;
+      result_event_uuid: string | null;
+    }[];
+    return rows.map((r) => {
+      const envelope = this.crypto.openJson<CandidateEnvelope>(
+        r.payload_ciphertext,
+        candidateAad(r.public_id, r.revision),
+      );
+      return {
+        id: r.id,
+        publicId: r.public_id,
+        revision: r.revision,
+        kind: r.kind,
+        changeType: r.change_type,
+        status: r.status,
+        startUtc: r.start_utc,
+        endUtc: r.end_utc,
+        timeZone: r.time_zone,
+        allDayStartOn: r.all_day_start_on,
+        allDayEndOn: r.all_day_end_on,
+        confirmationReasons: JSON.parse(r.confirmation_reasons) as string[],
+        title: envelope.title,
+        externalUid: envelope.externalUid,
+        sourceItemId: r.source_item_id,
+        calendarSourceId: r.calendar_source_id,
+        targetEventId: r.target_event_id,
+        resultEventUuid: r.result_event_uuid,
+      };
+    });
+  }
+
+  /** 마지막 검사 결과 저장(G-06). 후보 revision은 올리지 않는다. */
+  saveLastCheck(id: number, publicId: string, revision: number, check: LastCheckEnvelope): void {
+    this.db.conn
+      .prepare("UPDATE event_candidates SET last_check_ciphertext = ? WHERE id = ? AND revision = ?")
+      .run(this.crypto.sealJson(check, lastCheckAad(publicId, revision)), id, revision);
   }
 
   /** 후보가 그 출처 항목의 최신 버전(calendar_source_items.latest_version_key)인지 */

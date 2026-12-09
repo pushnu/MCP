@@ -22,6 +22,19 @@ export interface EventListRow {
   originExternalUid: string | null;
 }
 
+/** 충돌·중복 검사에 쓰는 일정 값 (DB 행 번호 포함) */
+export interface CheckEvent {
+  id: number;
+  publicId: string;
+  kind: string;
+  startUtc: number;
+  endUtc: number;
+  timeZone: string;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+  title: string;
+}
+
 export interface EventFilter {
   /** 초 단위 UTC. start_utc < to AND end_utc > from */
   from: number;
@@ -72,6 +85,64 @@ export class EventRepository {
       .prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY e.start_utc, e.id LIMIT ?`)
       .all(...params, limit) as RawRow[];
     return rows.map((r) => this.toRow(r));
+  }
+
+  /** 출처 항목에 연결된 일정: 항목의 linked_event_id 또는 그 항목의 후보에서 등록된 일정 (지운 일정 제외) */
+  ofSourceItem(sourceItemId: number): CheckEvent[] {
+    return this.checkEvents(
+      `e.id IN (SELECT linked_event_id FROM calendar_source_items WHERE id = ?)
+       OR e.origin_candidate_id IN (SELECT id FROM event_candidates WHERE source_item_id = ?)`,
+      [sourceItemId, sourceItemId],
+    );
+  }
+
+  /** 같은 출처(calendar_sources)에서 온, 종류·시작·종료가 같은 일정 (지운 일정 제외) */
+  sameSourceAndTime(calendarSourceId: number, kind: string, startUtc: number, endUtc: number): CheckEvent[] {
+    return this.checkEvents(
+      `e.kind = ? AND e.start_utc = ? AND e.end_utc = ?
+       AND (e.id IN (SELECT linked_event_id FROM calendar_source_items WHERE source_id = ? AND linked_event_id IS NOT NULL)
+            OR e.origin_candidate_id IN (SELECT oc.id FROM event_candidates oc
+                                           JOIN calendar_source_items osi ON osi.id = oc.source_item_id
+                                          WHERE osi.source_id = ?))`,
+      [kind, startUtc, endUtc, calendarSourceId, calendarSourceId],
+    );
+  }
+
+  /** 기간과 겹치는 EVENT 종류 일정 (지운 일정 제외). 충돌 계산용 */
+  overlappingEvents(from: number, to: number): CheckEvent[] {
+    return this.checkEvents("e.kind = 'EVENT' AND e.start_utc < ? AND e.end_utc > ?", [to, from]);
+  }
+
+  private checkEvents(where: string, params: (string | number)[]): CheckEvent[] {
+    const rows = this.db.conn
+      .prepare(
+        `SELECT e.id, e.public_id, e.revision, e.kind, e.start_utc, e.end_utc, e.time_zone, e.all_day_start_on,
+                e.all_day_end_on, e.payload_ciphertext
+           FROM calendar_events e WHERE e.deleted_at IS NULL AND (${where}) ORDER BY e.start_utc, e.id`,
+      )
+      .all(...params) as {
+      id: number;
+      public_id: string;
+      revision: number;
+      kind: string;
+      start_utc: number;
+      end_utc: number;
+      time_zone: string;
+      all_day_start_on: string | null;
+      all_day_end_on: string | null;
+      payload_ciphertext: Buffer;
+    }[];
+    return rows.map((r) => ({
+      id: r.id,
+      publicId: r.public_id,
+      kind: r.kind,
+      startUtc: r.start_utc,
+      endUtc: r.end_utc,
+      timeZone: r.time_zone,
+      allDayStartOn: r.all_day_start_on,
+      allDayEndOn: r.all_day_end_on,
+      title: this.crypto.openJson<EventEnvelope>(r.payload_ciphertext, eventAad(r.public_id, r.revision)).title,
+    }));
   }
 
   private toRow(r: RawRow): EventListRow {
