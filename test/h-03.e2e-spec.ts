@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { eventRevisionAad, type EventRevisionEnvelope } from "../src/calendar/envelopes.js";
+import { eventAad, eventRevisionAad, type EventRevisionEnvelope } from "../src/calendar/envelopes.js";
 import { FieldCrypto } from "../src/core/field-crypto.js";
 import { demoAiResult } from "./support/analysis.js";
 import { alignClockToRealTime, approved } from "./support/approvals.js";
@@ -187,7 +187,12 @@ describe("H-03 승인된 일정 수정", () => {
   it("무효화 없이 일정 버전이 바뀌어도 덮어쓰지 않는다 (409 STALE_REVISION)", async () => {
     const eventId = personal();
     const approvalId = await moveApproval(eventId);
-    t.db.conn.prepare("UPDATE calendar_events SET revision = 2 WHERE public_id = ?").run(eventId.slice(4));
+    const payload = t.app
+      .get(FieldCrypto)
+      .sealJson({ title: "개인 약속", location: "예시카페", description: null }, eventAad(eventId.slice(4), 2));
+    t.db.conn
+      .prepare("UPDATE calendar_events SET revision = 2, payload_ciphertext = ? WHERE public_id = ?")
+      .run(payload, eventId.slice(4));
     const res = await execute(eventId, approvalId);
     expect(res.status).toBe(409);
     expect(res.body.error.code).toBe("STALE_REVISION");
