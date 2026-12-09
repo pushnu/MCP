@@ -6,7 +6,8 @@ import { TEMPLATE_DIR } from "../../src/document/template-assets.js";
 import { sampleFiles } from "./files.js";
 
 /**
- * 시연용 양식(N-01)이 아직 없어 시험에서만 쓰는 가상 양식.
+ * 시연용 양식(N-01)이 아직 없어 시험에서만 쓰는 가상 양식. 참가자 정보 확인서 v2는 명세(D-02) 예시와 같은
+ * 입력 3개(이름·연락처·이메일)와 첨부 1개(사전 과제)를 요구한다.
  * PARTICIPANT_INFO v1·v2(최신), LEAVE_REQUEST v1. 행 번호는 각각 1, 2, 3이다.
  */
 export const TEMPLATE_ROWS = {
@@ -15,7 +16,11 @@ export const TEMPLATE_ROWS = {
   leave: 3,
 } as const;
 
-export const PARTICIPANT_LABELS = { participant_name: "참가자 이름", written_date: "작성일" };
+export const PARTICIPANT_LABELS = {
+  participant_name: "참가자 이름",
+  written_date: "작성일",
+  pre_assignment: "사전 과제 파일",
+};
 
 /** 임시 양식 폴더. assets/templates/<code>/v<version>.docx와 labels.json 구조를 만든다. */
 export class TemplateFixture {
@@ -61,9 +66,9 @@ export function seedTemplates(db: Db): void {
 
   field.run(TEMPLATE_ROWS.participantV2, "participant_name", "NAME", 1);
   field.run(TEMPLATE_ROWS.participantV2, "participant_phone", "PHONE", 1);
-  field.run(TEMPLATE_ROWS.participantV2, "participant_email", "EMAIL", 0);
+  field.run(TEMPLATE_ROWS.participantV2, "participant_email", "EMAIL", 1);
   field.run(TEMPLATE_ROWS.participantV2, "written_date", "FORM_DATE", 1);
-  attachment.run(TEMPLATE_ROWS.participantV2, "id_card_copy", "ID_CARD", 1, 90);
+  attachment.run(TEMPLATE_ROWS.participantV2, "pre_assignment", "ASSIGNMENT", 1, null);
 
   field.run(TEMPLATE_ROWS.leave, "applicant_name", "NAME", 1);
 }
