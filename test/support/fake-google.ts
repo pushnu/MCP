@@ -15,6 +15,7 @@ export const CALENDAR = "https://www.googleapis.com/auth/calendar.readonly";
 export class FakeGoogleAuthApi extends GoogleAuthApi {
   exchangeCode = vi.fn<GoogleAuthApi["exchangeCode"]>();
   revoke = vi.fn<GoogleAuthApi["revoke"]>().mockResolvedValue(undefined);
+  refresh = vi.fn<GoogleAuthApi["refresh"]>();
 
   /** 기본 성공 응답 */
   tokens(overrides: Partial<GoogleTokenResponse> = {}): GoogleTokenResponse {

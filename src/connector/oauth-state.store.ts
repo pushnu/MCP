@@ -70,6 +70,11 @@ export class OAuthStateStore {
     return this.pending?.previousStatus ?? null;
   }
 
+  /** 대기를 버린다(F-04 해제). 늦게 온 콜백은 state가 맞지 않아 400이 된다. */
+  clear(): void {
+    this.pending = null;
+  }
+
   /** 만료된 대기를 지우고 그 시작 전 상태를 돌려준다. 만료된 대기가 없으면 null */
   takeExpired(): ConnectorStatus | null {
     const p = this.pending;

@@ -105,4 +105,37 @@ export class ConnectorRepository {
         c.connectorId,
       );
   }
+
+  /** 저장된 토큰. 없으면 null, 열리지 않으면 422(FieldCrypto). 보관함이 풀려 있을 때만 부른다. */
+  token(connectorId: string): TokenEnvelope | null {
+    const r = this.db.conn
+      .prepare("SELECT token_ciphertext FROM connectors WHERE connector_id = ?")
+      .get(connectorId) as { token_ciphertext: Buffer | null } | undefined;
+    if (!r?.token_ciphertext) return null;
+    return this.crypto.openJson<TokenEnvelope>(r.token_ciphertext, tokenAad(connectorId));
+  }
+
+  /** 갱신한 토큰을 저장한다. 그사이 연결이 끊겨 토큰이 없으면 저장하지 않고 false */
+  saveToken(connectorId: string, token: TokenEnvelope): boolean {
+    return (
+      this.db.conn
+        .prepare("UPDATE connectors SET token_ciphertext = ? WHERE connector_id = ? AND token_ciphertext IS NOT NULL")
+        .run(this.crypto.sealJson(token, tokenAad(connectorId)), connectorId).changes === 1
+    );
+  }
+
+  /** 연결을 지운다(NOT_CONNECTED). 토큰·계정·권한·연결 시각을 비운다. */
+  clearConnection(connectorId: string): void {
+    this.db.conn
+      .prepare(
+        `UPDATE connectors SET status = 'NOT_CONNECTED', granted_scopes = '[]', account_ciphertext = NULL,
+                token_ciphertext = NULL, connected_at = NULL WHERE connector_id = ?`,
+      )
+      .run(connectorId);
+  }
+
+  /** 마지막 사용 시각 */
+  touch(connectorId: string, now: number): void {
+    this.db.conn.prepare("UPDATE connectors SET last_used_at = ? WHERE connector_id = ?").run(now, connectorId);
+  }
 }
