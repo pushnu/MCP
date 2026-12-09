@@ -84,6 +84,11 @@ export class CalendarCheckService {
       });
   }
 
+  /** 후보의 출처 항목에 이미 연결된 활성 일정 (H-01 ③) */
+  linkedEvents(c: CheckCandidate): { id: number; eventId: string }[] {
+    return this.events.ofSourceItem(c.sourceItemId).map((e) => ({ id: e.id, eventId: toApiId("EVT", e.publicId) }));
+  }
+
   /** 후보가 그 출처 항목의 최신 버전인지 */
   isLatestVersion(c: CheckCandidate): boolean {
     return this.candidates.isLatestVersion(c.id);

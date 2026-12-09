@@ -1,15 +1,34 @@
-import { Controller, Get, Inject, Query } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Post, Query, Res } from "@nestjs/common";
+import type { Response } from "express";
+import { CandidateQuery } from "./dto/candidate.query.js";
+import { ExecuteCalendarDto } from "./dto/execute-calendar.dto.js";
 import { FindEventsQuery } from "./dto/find-events.query.js";
+import { EventExecutionService } from "./event-execution.service.js";
 import { EventService } from "./event.service.js";
-import type { EventListResponse } from "./responses.js";
+import type { CreateEventsResponse, EventListResponse } from "./responses.js";
 
 @Controller()
 export class EventController {
-  constructor(@Inject(EventService) private readonly events: EventService) {}
+  constructor(
+    @Inject(EventService) private readonly events: EventService,
+    @Inject(EventExecutionService) private readonly executions: EventExecutionService,
+  ) {}
 
   /** H-02 로컬 일정 조회 */
   @Get("calendar/events")
   find(@Query() q: FindEventsQuery): EventListResponse {
     return this.events.find(q);
+  }
+
+  /** H-01 승인된 일정 등록. 201(모두 등록)·207(일부)·200(같은 operationId 재요청) */
+  @Post("calendar/events")
+  create(
+    @Body() dto: ExecuteCalendarDto,
+    @Query() _query: CandidateQuery,
+    @Res({ passthrough: true }) res: Response,
+  ): CreateEventsResponse & { alreadyProcessed: boolean } {
+    const outcome = this.executions.createFromApproval(dto);
+    res.status(outcome.status);
+    return outcome.body;
   }
 }
