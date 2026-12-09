@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -16,12 +17,15 @@ import type { Response } from "express";
 import { DocumentVaultService } from "./document-vault.service.js";
 import { AddVersionDto } from "./dto/add-version.dto.js";
 import { CreateDocumentsBody } from "./dto/create-documents.body.js";
+import { DeleteDocumentQuery } from "./dto/delete-document.query.js";
+import { DocumentVaultBody } from "./dto/document-vault.body.js";
 import { DocumentVaultQuery } from "./dto/document-vault.query.js";
 import { FindDocumentsQuery } from "./dto/find-documents.query.js";
 import { GetDocumentQuery } from "./dto/get-document.query.js";
 import type {
   AddVersionResponse,
   CreateDocumentsResponse,
+  DeleteDocumentResponse,
   DocumentDetailResponse,
   DocumentListResponse,
 } from "./responses.js";
@@ -77,5 +81,15 @@ export class DocumentVaultController {
     @Query() _query: DocumentVaultQuery,
   ): AddVersionResponse {
     return this.documents.addVersion(documentId, file, dto);
+  }
+
+  /** B-08 보관 문서 삭제 */
+  @Delete("vault/documents/:documentId")
+  remove(
+    @Param("documentId") documentId: string,
+    @Query() q: DeleteDocumentQuery,
+    @Body() _body: DocumentVaultBody,
+  ): DeleteDocumentResponse {
+    return this.documents.remove(documentId, q.currentVersion);
   }
 }
