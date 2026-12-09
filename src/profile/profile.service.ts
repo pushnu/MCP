@@ -1,26 +1,49 @@
 import { Inject, Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
+import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
+import { ApiError } from "../common/api-error.js";
 import { toApiId } from "../common/ids.js";
+import { AfterCommit } from "../core/after-commit.js";
+import { Clock } from "../core/clock.js";
 import { CounterService } from "../core/counter.service.js";
+import { Db } from "../core/db.js";
 import { PROFILE_KEYS, type FindFieldsQuery, type ProfileKey } from "./dto/find-fields.query.js";
+import type { SaveFieldItem } from "./dto/save-fields.dto.js";
 import { maskValue } from "./mask.js";
-import { CUSTOM_PREFIX, ProfileRepository, type FieldRow } from "./profile.repository.js";
-import type { FieldItem, FieldListResponse } from "./responses.js";
+import { validateFieldValue } from "./profile-validators.js";
+import { CUSTOM_PREFIX, ProfileRepository, type FieldEnvelope, type FieldRow } from "./profile.repository.js";
+import type { FieldItem, FieldListResponse, SaveFieldsResponse } from "./responses.js";
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
 const keyOf = (code: string): ProfileKey =>
   code.startsWith(CUSTOM_PREFIX) ? "CUSTOM" : (PROFILE_KEYS.find((k) => k === code) ?? "CUSTOM");
 
-/** 정해진 키 순서(PROFILE_KEYS), 같은 키(CUSTOM) 안에서는 등록 순서 대신 코드 순서 */
+/** 정해진 키 순서(PROFILE_KEYS), 같은 키(CUSTOM) 안에서는 코드 순서 */
 const byKeyOrder = (a: FieldRow, b: FieldRow): number =>
   PROFILE_KEYS.indexOf(keyOf(a.code)) - PROFILE_KEYS.indexOf(keyOf(b.code)) ||
   (a.code < b.code ? -1 : a.code > b.code ? 1 : 0);
+
+const DOC_ID = /^DOC_([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/;
+
+/** 오류에는 항목 위치와 칸 이름만 담는다. 값은 넣지 않는다. */
+const invalid = (field: string): ApiError =>
+  new ApiError(400, "VALIDATION_ERROR", "요청 값을 확인해 주세요.", { fields: [field] });
+const stale = (): ApiError =>
+  new ApiError(409, "STALE_REVISION", "다른 곳에서 먼저 수정된 항목이 있습니다. 다시 조회해 주세요.");
+const duplicate = (): ApiError => new ApiError(409, "DUPLICATE_FIELD_KEY", "같은 항목이 이미 있습니다.");
+
+type SaveResult = SaveFieldsResponse["items"][number];
 
 @Injectable()
 export class ProfileService {
   constructor(
     @Inject(ProfileRepository) private readonly repo: ProfileRepository,
     @Inject(CounterService) private readonly counters: CounterService,
+    @Inject(Db) private readonly db: Db,
+    @Inject(Clock) private readonly clock: Clock,
+    @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
+    @Inject(AfterCommit) private readonly afterCommit: AfterCommit,
   ) {}
 
   /** B-01 개인정보 항목 조회 */
@@ -32,13 +55,120 @@ export class ProfileService {
     };
   }
 
+  /** B-02 개인정보 항목 일괄 저장. 한 건이라도 실패하면 아무것도 저장하지 않는다. */
+  save(items: SaveFieldItem[]): SaveFieldsResponse {
+    this.checkBeforeTx(items);
+
+    const invalidated = new Set<string>();
+    let changed = false;
+    const result = this.db.tx(() => {
+      const now = this.clock.now();
+      const saved = items.map((item, i) => {
+        const r = item.fieldId ? this.updateOne(item, i, now, invalidated) : this.createOne(item, i, now);
+        if (r.result !== "UNCHANGED") changed = true;
+        return r;
+      });
+      const profileRevision = changed ? this.counters.bump("profile") : this.counters.get("profile");
+      return { items: saved, profileRevision, invalidatedApprovals: [...invalidated] };
+    });
+
+    // 누락 알림 재계산은 커밋 뒤에 한다(DocumentModule이 등록한다).
+    if (changed) this.afterCommit.run("recheckOpen");
+    return result;
+  }
+
+  /** 트랜잭션 전 검사: 값 형식, 정해진 키의 분류, fieldId·key 짝, 요청 안 중복 */
+  private checkBeforeTx(items: SaveFieldItem[]): void {
+    const categories = this.repo.fixedCategories();
+    const keys = new Set<string>();
+    const fieldIds = new Set<string>();
+    items.forEach((item, i) => {
+      if (!validateFieldValue(item.key, item.value)) throw invalid(`items[${i}].value`);
+      if (item.key !== "CUSTOM" && categories.get(item.key) !== item.category) throw invalid(`items[${i}].category`);
+      if (item.fieldId) {
+        const matches =
+          item.key === "CUSTOM"
+            ? item.fieldId.startsWith(CUSTOM_PREFIX) && item.fieldId.length > CUSTOM_PREFIX.length
+            : item.fieldId === item.key;
+        if (!matches) throw invalid(`items[${i}].fieldId`);
+        if (fieldIds.has(item.fieldId)) throw duplicate();
+        fieldIds.add(item.fieldId);
+      }
+      if (item.sourceDocumentId && !DOC_ID.test(item.sourceDocumentId)) throw invalid(`items[${i}].sourceDocumentId`);
+      if (item.key !== "CUSTOM") {
+        if (keys.has(item.key)) throw duplicate();
+        keys.add(item.key);
+      }
+    });
+  }
+
+  private createOne(item: SaveFieldItem, i: number, now: number): SaveResult {
+    let code: string = item.key;
+    if (item.key === "CUSTOM") {
+      code = `${CUSTOM_PREFIX}${randomUUID()}`;
+      this.repo.insertCustomType(code, item.category);
+    } else if (this.repo.exists(code)) {
+      throw duplicate();
+    }
+    this.repo.insert({
+      code,
+      envelope: this.envelopeOf(item),
+      revision: 1,
+      validUntil: item.validUntil ?? null,
+      sourceDocumentRowId: this.documentRowId(item, i),
+      now,
+    });
+    return { fieldId: code, key: item.key, revision: 1, result: "CREATED" };
+  }
+
+  private updateOne(item: SaveFieldItem, i: number, now: number, invalidated: Set<string>): SaveResult {
+    const code = item.fieldId!;
+    const current = this.repo.findOne(code);
+    // 다른 곳에서 지웠거나 먼저 고쳤다.
+    if (!current || current.revision !== item.revision) throw stale();
+
+    const envelope = this.envelopeOf(item);
+    const validUntil = item.validUntil ?? null;
+    const sourceUuid = item.sourceDocumentId ? item.sourceDocumentId.slice(4) : null;
+    const sourceDocumentRowId = this.documentRowId(item, i);
+    const same =
+      current.envelope.value === envelope.value &&
+      (current.envelope.label ?? null) === (envelope.label ?? null) &&
+      current.validUntil === validUntil &&
+      current.sourceDocumentUuid === sourceUuid &&
+      current.category === item.category;
+    if (same) {
+      this.repo.confirm(code, now);
+      return { fieldId: code, key: item.key, revision: current.revision, result: "UNCHANGED" };
+    }
+
+    const revision = current.revision + 1;
+    if (item.key === "CUSTOM" && current.category !== item.category)
+      this.repo.updateCustomCategory(code, item.category);
+    this.repo.update({ code, envelope, revision, validUntil, sourceDocumentRowId, now });
+    for (const id of this.invalidator.invalidate("PROFILE_FIELD", code)) invalidated.add(id);
+    return { fieldId: code, key: item.key, revision, result: "UPDATED" };
+  }
+
+  /** CUSTOM만 사용자가 쓴 이름을 봉투에 담는다. 정해진 키의 label은 field_types 값을 쓴다. */
+  private envelopeOf(item: SaveFieldItem): FieldEnvelope {
+    return item.key === "CUSTOM" ? { value: item.value, label: item.label! } : { value: item.value };
+  }
+
+  private documentRowId(item: SaveFieldItem, i: number): number | null {
+    if (!item.sourceDocumentId) return null;
+    const id = this.repo.documentRowId(item.sourceDocumentId.slice(4));
+    if (id === null) throw invalid(`items[${i}].sourceDocumentId`);
+    return id;
+  }
+
   private toItem(r: FieldRow, reveal: boolean): FieldItem {
     const key = keyOf(r.code);
     return {
       fieldId: r.code,
       key,
       label: key === "CUSTOM" ? (r.envelope.label ?? r.typeLabel) : r.typeLabel,
-      category: r.category as FieldItem["category"],
+      category: r.category,
       value: reveal ? r.envelope.value : maskValue(key, r.envelope.value),
       masked: !reveal,
       sourceDocumentId: r.sourceDocumentUuid === null ? null : toApiId("DOC", r.sourceDocumentUuid),
