@@ -63,7 +63,7 @@
 | [G-01](G-01.md) | ICS 파일·URL로 일정 수집 | `POST /api/calendar/imports/ics` | CalendarImportModule | 2단계 | [C-04 요청 분석 실행](C-04.md), [G-03 일정 후보 목록 조회](G-03.md), [F-06 선택한 메일 가져오기](F-06.md) (F-06은 메일 첨부 방식에만 필요) | 대기 |
 | [G-02](G-02.md) | Google Calendar에서 일정 수집 | `POST /api/calendar/imports/google` | CalendarImportModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md), [G-01 ICS 파일·URL로 일정 수집](G-01.md) | 대기 |
 | [G-03](G-03.md) | 일정 후보 목록 조회 | `GET /api/event-candidates` | CalendarModule | 1단계 | [C-04 요청 분석 실행](C-04.md) | 완료 |
-| [G-04](G-04.md) | 일정 후보 상세 조회 | `GET /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-03 일정 후보 목록 조회](G-03.md) | 대기 |
+| [G-04](G-04.md) | 일정 후보 상세 조회 | `GET /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-03 일정 후보 목록 조회](G-03.md) | 완료 |
 | [G-05](G-05.md) | 일정 후보 수정·제외 | `PATCH /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-04 일정 후보 상세 조회](G-04.md) | 대기 |
 | [G-06](G-06.md) | 일정 충돌·중복 확인 | `POST /api/event-candidates/checks` | CalendarModule | 1단계 | [G-05 일정 후보 수정·제외](G-05.md), [H-02 로컬 일정 조회](H-02.md) | 대기 |
 | [H-01](H-01.md) | 승인된 일정 등록 | `POST /api/calendar/events` | CalendarModule | 1단계 | [E-03 승인·거절 결정](E-03.md), [G-06 일정 충돌·중복 확인](G-06.md) | 대기 |
