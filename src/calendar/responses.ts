@@ -94,3 +94,20 @@ export interface EventListResponse {
   calendarRevision: number;
   nextCursor: string | null;
 }
+
+/** G-06 일정 충돌·중복 확인 */
+export interface CheckResponse {
+  checkedAt: string;
+  calendarRevision: number;
+  results: {
+    candidateId: string;
+    candidateRevision: number;
+    verdict: "OK" | "DUPLICATE" | "NEEDS_CONFIRMATION" | "CONFLICT";
+    duplicates: {
+      eventId: string | null;
+      candidateId: string | null;
+      reason: "SAME_EXTERNAL_UID" | "SAME_SOURCE_AND_TIME" | "ALREADY_REGISTERED";
+    }[];
+    conflicts: CandidateConflict[];
+  }[];
+}
