@@ -58,6 +58,7 @@ export class CandidateIngestService {
    * - 같은 항목의 최신 버전과 내용이 같으면 새로 만들지 않는다(같은 메일을 다시 분석해도 후보가 늘지 않는다).
    * - 내용이 다르면 새 버전 후보를 만들고, 그 항목의 검토 전 후보는 제외하고 승인을 무효로 한다.
    * - 예전 버전과 내용이 같아지면 버전 키 끝에 #r1, #r2를 붙인다(01 설계 7장).
+   * - 반영한 일정이 지워져 연결이 끊긴 항목은 내용이 같아도 새 후보(#rN)로 다시 제안한다(H-04).
    */
   ingest(items: IngestItem[], ctx: IngestContext): IngestResult {
     if (!this.db.conn.inTransaction) throw new Error("CandidateIngestService.ingest must run inside Db.tx");
@@ -67,7 +68,11 @@ export class CandidateIngestService {
       const versionKey = this.crypto.hmac(canonicalJson(versionOf(item)), "candidate-version").toString("hex");
       const row = this.repo.upsertItem(ctx.calendarSourceId, itemKey);
 
-      if (row.latestVersionKey !== null && row.latestVersionKey.split(REAPPEAR)[0] === versionKey) {
+      if (
+        row.latestVersionKey !== null &&
+        row.latestVersionKey.split(REAPPEAR)[0] === versionKey &&
+        !this.repo.reappearsAfterDelete(row.id, row.latestVersionKey)
+      ) {
         result.candidateIds.push(this.repo.candidateByVersion(row.id, row.latestVersionKey)!);
         continue;
       }

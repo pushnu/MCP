@@ -282,6 +282,28 @@ export class EventRepository {
       );
     return changes === 1;
   }
+
+  /**
+   * 소프트 삭제: deleted_at을 넣고 revision+1. 봉투는 새 버전의 AAD로 다시 봉인한다. 바꿨으면 true. Db.tx 안에서 부른다.
+   * 행은 지우지 않는다(이력·출처·후보가 참조한다).
+   */
+  softDelete(e: EventListRow, now: number): boolean {
+    const next = e.revision + 1;
+    const { changes } = this.db.conn
+      .prepare(
+        `UPDATE calendar_events SET payload_ciphertext = ?, revision = ?, deleted_at = ?, updated_at = ?
+          WHERE id = ? AND revision = ? AND deleted_at IS NULL`,
+      )
+      .run(this.crypto.sealJson(e.envelope, eventAad(e.publicId, next)), next, now, now, e.id, e.revision);
+    return changes === 1;
+  }
+
+  /** 이 일정에 이어 둔 출처 항목의 연결을 끊는다. 다시 수집하면 새 후보로 제안되게 한다(H-04). */
+  unlinkSourceItems(eventRowId: number): void {
+    this.db.conn
+      .prepare("UPDATE calendar_source_items SET linked_event_id = NULL WHERE linked_event_id = ?")
+      .run(eventRowId);
+  }
 }
 
 const SELECT = `

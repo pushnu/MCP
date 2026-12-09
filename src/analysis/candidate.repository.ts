@@ -82,6 +82,21 @@ export class CandidateRepository {
     return r?.public_id ?? null;
   }
 
+  /**
+   * 이 버전의 후보가 일정에 반영됐지만 그 일정이 지워져 출처 항목의 연결이 끊겼는지(H-04).
+   * 그렇다면 같은 내용을 다시 수집할 때 새 후보(#rN)로 제안한다. 취소 안내는 다시 제안하지 않는다.
+   */
+  reappearsAfterDelete(itemId: number, versionKey: string): boolean {
+    const r = this.db.conn
+      .prepare(
+        `SELECT 1 FROM event_candidates c JOIN calendar_source_items s ON s.id = c.source_item_id
+          WHERE c.source_item_id = ? AND c.version_key = ? AND c.status IN ('applied', 'linked_duplicate')
+            AND c.change_type <> 'CANCEL' AND s.linked_event_id IS NULL`,
+      )
+      .get(itemId, versionKey);
+    return r !== undefined;
+  }
+
   /** 이 항목의 검토 전(pending) 후보를 제외(dismissed)로 바꾸고 그 public_id를 돌려준다. */
   dismissPending(itemId: number, now: number): string[] {
     const rows = this.db.conn

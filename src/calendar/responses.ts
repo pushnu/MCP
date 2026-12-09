@@ -143,3 +143,10 @@ export interface UpdateEventResponse {
   calendarRevision: number;
   updatedAt: string;
 }
+
+export interface DeleteEventResponse {
+  eventId: string;
+  deleted: boolean;
+  fromCandidateId: string | null;
+  calendarRevision: number;
+}
