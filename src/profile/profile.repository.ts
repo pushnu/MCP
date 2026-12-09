@@ -60,7 +60,7 @@ export class ProfileRepository {
   ) {}
 
   /**
-   * 개인정보 항목을 읽어 봉투를 연다. 근거 문서 ID는 documents에서 읽는다(DocumentVaultModule이 생기면 Service 호출로 바꾼다). FORM 분류 코드는 개인정보가 아니므로 빼고 읽는다.
+   * 개인정보 항목을 읽어 봉투를 연다. 근거 문서 ID는 documents에서 읽는다(아래 documentRowId 주석 참고). FORM 분류 코드는 개인정보가 아니므로 빼고 읽는다.
    * keys의 CUSTOM은 'CUSTOM:' 으로 시작하는 모든 코드를 뜻한다.
    */
   findAll(filter: { category?: ProfileCategory; keys?: string[] }): FieldRow[] {
@@ -94,6 +94,17 @@ export class ProfileRepository {
       )
       .all(...params) as RawRow[];
     return rows.map((r) => this.toRow(r));
+  }
+
+  /** 이 문서(documents.public_id)를 근거로 한 항목 코드 */
+  codesBySourceDocument(documentUuid: string): string[] {
+    const rows = this.db.conn
+      .prepare(
+        `SELECT f.field_code FROM personal_fields f JOIN documents d ON d.id = f.source_document_id
+          WHERE d.public_id = ?`,
+      )
+      .all(documentUuid) as { field_code: string }[];
+    return rows.map((r) => r.field_code);
   }
 
   /** 항목 하나. 없거나 FORM 분류면 null */
@@ -142,7 +153,7 @@ export class ProfileRepository {
 
   /**
    * 근거 문서의 행 번호. 없으면 null.
-   * DocumentVaultModule이 생기면 Service 호출로 바꾼다.
+   * DocumentVaultModule이 ProfileModule을 import하므로(B-06 linkedProfileFieldIds) 고리를 피하려고 읽기만 SQL로 한다.
    */
   documentRowId(uuid: string): number | null {
     const row = this.db.conn.prepare("SELECT id FROM documents WHERE public_id = ?").get(uuid) as
