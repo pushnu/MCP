@@ -59,7 +59,7 @@
 | [F-03](F-03.md) | 연결 상태 조회 | `GET /api/connectors` | ConnectorModule | 2단계 | 기반 작업 | 완료 |
 | [F-04](F-04.md) | Google 연결 해제 | `DELETE /api/connectors/google` | ConnectorModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md) | 완료 |
 | [F-05](F-05.md) | 일정 관련 메일 검색 | `GET /api/mail/messages` | MailModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md) | 완료 |
-| [F-06](F-06.md) | 선택한 메일 가져오기 | `POST /api/mail/messages/{messageId}/import` | MailModule | 2단계 | [C-01 메일·공지 출처 등록](C-01.md), [F-05 일정 관련 메일 검색](F-05.md) | 대기 |
+| [F-06](F-06.md) | 선택한 메일 가져오기 | `POST /api/mail/messages/{messageId}/import` | MailModule | 2단계 | [C-01 메일·공지 출처 등록](C-01.md), [F-05 일정 관련 메일 검색](F-05.md) | 완료 |
 | [G-01](G-01.md) | ICS 파일·URL로 일정 수집 | `POST /api/calendar/imports/ics` | CalendarImportModule | 2단계 | [C-04 요청 분석 실행](C-04.md), [G-03 일정 후보 목록 조회](G-03.md), [F-06 선택한 메일 가져오기](F-06.md) (F-06은 메일 첨부 방식에만 필요) | 대기 |
 | [G-02](G-02.md) | Google Calendar에서 일정 수집 | `POST /api/calendar/imports/google` | CalendarImportModule | 2단계 | [F-02 Google 로그인 콜백](F-02.md), [G-01 ICS 파일·URL로 일정 수집](G-01.md) | 대기 |
 | [G-03](G-03.md) | 일정 후보 목록 조회 | `GET /api/event-candidates` | CalendarModule | 1단계 | [C-04 요청 분석 실행](C-04.md) | 완료 |

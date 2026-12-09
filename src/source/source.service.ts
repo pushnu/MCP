@@ -11,6 +11,7 @@ import type { CreateSourceResponse, SourceDetailResponse } from "./responses.js"
 import {
   INTERNAL_SOURCE_TYPES,
   SourceRepository,
+  type SourceAttachmentRow,
   type SourceEnvelope,
   type SourceRecord,
   type SourceType,
@@ -41,6 +42,8 @@ export interface RegisterSourceInput {
   fileName: string | null;
   mimeType: string | null;
   attachments: ExtractedAttachment[];
+  /** Gmail에서 가져온 메일(F-06) */
+  gmail?: { messageId: string; threadId: string };
 }
 
 const badRequest = (message: string, fields?: string[]): ApiError =>
@@ -182,6 +185,24 @@ export class SourceService {
     return publicId === null ? null : toApiId("SRC", publicId);
   }
 
+  /** F-06: Gmail 메일 ID로 이미 가져온 출처. 없으면 null */
+  findGmailSource(messageId: string): SourceRecord | null {
+    return this.repo.findByExternalHmac(this.crypto.hmac(messageId, GMAIL_MESSAGE_HMAC));
+  }
+
+  /** F-06: 출처의 첨부 목록(파트 번호 포함). 내용은 읽지 않는다. */
+  attachmentsOf(sourceRowId: number): SourceAttachmentRow[] {
+    return this.repo.findAttachments(sourceRowId);
+  }
+
+  /** F-06: 내려받은 첨부 내용을 한 트랜잭션에 저장한다. */
+  storeAttachmentContents(items: { publicId: string; content: Buffer }[]): void {
+    const now = this.clock.now();
+    this.db.tx(() => {
+      for (const item of items) this.repo.saveAttachmentContent(item.publicId, item.content, now);
+    });
+  }
+
   /** C-05: 출처 public_id와 본문 지문 */
   contentHash(sourceRowId: number): { sourceUuid: string; contentHash: string } {
     const r = this.repo.identity(sourceRowId);
@@ -206,8 +227,16 @@ export class SourceService {
       receivedAt: input.receivedAt,
       fileName: input.fileName,
       mimeType: input.mimeType,
+      ...(input.gmail ? { gmail: input.gmail } : {}),
+    };
+    const gmail = input.gmail && {
+      externalIdHmac: this.crypto.hmac(input.gmail.messageId, GMAIL_MESSAGE_HMAC),
+      threadHmac: this.crypto.hmac(input.gmail.threadId, GMAIL_THREAD_HMAC),
     };
     return this.db.tx(() => {
+      // 같은 메일을 동시에 가져와도 출처는 하나다.
+      const sameMail = gmail ? this.repo.findByExternalHmac(gmail.externalIdHmac) : null;
+      if (sameMail) return { source: sameMail, alreadyExists: true };
       const existing = this.repo.findByContentHmac(contentHmac);
       if (existing) return { source: existing, alreadyExists: true };
       const source = this.repo.insert({
@@ -217,6 +246,7 @@ export class SourceService {
         blocks,
         attachments: input.attachments,
         now: this.clock.now(),
+        ...(gmail ? { gmail } : {}),
       });
       return { source, alreadyExists: false };
     });
