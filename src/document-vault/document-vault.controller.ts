@@ -1,12 +1,30 @@
-import { Body, Controller, Get, Inject, Param, Post, Query, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
-import { FilesInterceptor } from "@nestjs/platform-express";
+import {
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UploadedFiles,
+  UseInterceptors,
+} from "@nestjs/common";
+import { FileInterceptor, FilesInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { DocumentVaultService } from "./document-vault.service.js";
+import { AddVersionDto } from "./dto/add-version.dto.js";
 import { CreateDocumentsBody } from "./dto/create-documents.body.js";
 import { DocumentVaultQuery } from "./dto/document-vault.query.js";
 import { FindDocumentsQuery } from "./dto/find-documents.query.js";
 import { GetDocumentQuery } from "./dto/get-document.query.js";
-import type { CreateDocumentsResponse, DocumentDetailResponse, DocumentListResponse } from "./responses.js";
+import type {
+  AddVersionResponse,
+  CreateDocumentsResponse,
+  DocumentDetailResponse,
+  DocumentListResponse,
+} from "./responses.js";
 
 /** 한 번에 받는 파일 수와 파일당 크기 */
 const MAX_FILES = 10;
@@ -45,5 +63,19 @@ export class DocumentVaultController {
     const result = this.documents.createMany(list, metadata);
     res.status(result.failedCount > 0 ? 207 : 201);
     return result;
+  }
+
+  /** B-07 보관 문서 새 버전 등록 */
+  @Post("vault/documents/:documentId/versions")
+  @UseInterceptors(
+    FileInterceptor("file", { limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 5, fieldSize: 1024 } }),
+  )
+  addVersion(
+    @Param("documentId") documentId: string,
+    @UploadedFile() file: Express.Multer.File | undefined,
+    @Body() dto: AddVersionDto,
+    @Query() _query: DocumentVaultQuery,
+  ): AddVersionResponse {
+    return this.documents.addVersion(documentId, file, dto);
   }
 }

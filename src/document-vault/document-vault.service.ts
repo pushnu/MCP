@@ -8,12 +8,15 @@ import { AfterCommit } from "../core/after-commit.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
+import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
 import { ProfileService } from "../profile/profile.service.js";
 import { DocumentVaultRepository, type DocumentListRow } from "./document-vault.repository.js";
+import type { AddVersionDto } from "./dto/add-version.dto.js";
 import { DocumentMetadataDto } from "./dto/document-metadata.dto.js";
 import type { FindDocumentsQuery } from "./dto/find-documents.query.js";
 import { cleanFileName, detectFileType, MIME_TYPES } from "./file-type.js";
 import type {
+  AddVersionResponse,
   CreateDocumentResult,
   CreateDocumentsResponse,
   DocumentDetailResponse,
@@ -32,6 +35,9 @@ const KEYWORD_BATCH = 100;
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 
+const staleVersion = (): ApiError =>
+  new ApiError(409, "STALE_VERSION", "문서가 이미 새 버전으로 바뀌었습니다. 다시 조회해 주세요.");
+
 const badRequest = (message: string, fields?: string[]): ApiError =>
   new ApiError(400, "VALIDATION_ERROR", message, fields ? { fields } : undefined);
 
@@ -44,6 +50,7 @@ export class DocumentVaultService {
     @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
     @Inject(AfterCommit) private readonly afterCommit: AfterCommit,
     @Inject(ProfileService) private readonly profile: ProfileService,
+    @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
   ) {}
 
   /** B-05 보관 문서 목록 조회 */
@@ -111,6 +118,51 @@ export class DocumentVaultService {
       createdAt: toIsoSeconds(d.createdAt),
       updatedAt: toIsoSeconds(d.updatedAt),
     };
+  }
+
+  /** B-07 보관 문서 새 버전 등록. 이전 버전은 암호문 그대로 document_versions로 옮긴다. */
+  addVersion(documentId: string, file: IncomingFile | undefined, dto: AddVersionDto): AddVersionResponse {
+    if (!file) throw badRequest("파일을 보내 주세요.", ["file"]);
+    if (dto.issuedAt && dto.expiresAt && dto.issuedAt > dto.expiresAt)
+      throw badRequest("발급일이 만료일보다 늦습니다.", ["expiresAt"]);
+    const uuid = fromApiId("DOC", documentId);
+    const fileName = cleanFileName(file.originalname);
+    const type = detectFileType(file.buffer, fileName);
+    if (!type) throw new ApiError(415, "UNSUPPORTED_FILE_TYPE", "지원하지 않는 파일 형식입니다.");
+    const contentHmac = this.crypto.hmac(file.buffer, "document");
+
+    const result = this.db.tx(() => {
+      const current = this.repo.findCurrent(uuid);
+      if (!current) throw new ApiError(404, "NOT_FOUND", "요청한 리소스를 찾을 수 없습니다.");
+      if (current.currentVersion !== dto.currentVersion) throw staleVersion();
+      const replaced = this.repo.replaceCurrent(current.id, current.currentVersion, {
+        publicId: uuid,
+        content: file.buffer,
+        // 제목·태그는 이어받고 파일 정보와 메모는 새 버전 것으로 바꾼다.
+        envelope: {
+          fileName,
+          mimeType: MIME_TYPES[type],
+          title: current.envelope.title,
+          tags: current.envelope.tags,
+          note: dto.note ?? null,
+        },
+        contentHmac,
+        // 보내지 않은 날짜는 null로 둔다. 새 파일에 옛 날짜가 남지 않게 한다.
+        issuedOn: dto.issuedAt ?? null,
+        expiresOn: dto.expiresAt ?? null,
+        now: this.clock.now(),
+      });
+      if (!replaced) throw staleVersion();
+      return {
+        documentId: toApiId("DOC", uuid),
+        version: current.currentVersion + 1,
+        previousVersion: current.currentVersion,
+        invalidatedApprovals: this.invalidator.invalidate("DOCUMENT", toApiId("DOC", uuid)),
+        affectedAnalyses: this.repo.analysesRequiring(current.docType).map((id) => toApiId("ANL", id)),
+      };
+    });
+    this.afterCommit.run("recheckOpen");
+    return result;
   }
 
   /** multipart의 metadata 문자열을 읽어 파일 수와 맞추고 항목마다 검증한다. */

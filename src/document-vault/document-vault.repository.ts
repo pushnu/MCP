@@ -207,6 +207,64 @@ export class DocumentVaultRepository {
     return row ? { publicId: row.public_id, version: row.current_version } : null;
   }
 
+  /**
+   * 현재 행을 document_versions로 옮기고 새 파일로 바꾼다. Db.tx 안에서 부른다.
+   * 옮기는 암호문은 AAD에 원래 버전이 들어 있어 다시 암호화하지 않는다.
+   * 현재 버전이 expectedVersion이 아니면 아무것도 바꾸지 않고 false를 돌려준다.
+   */
+  replaceCurrent(documentId: number, expectedVersion: number, next: Omit<NewDocument, "docType">): boolean {
+    const c = this.db.conn;
+    const version = expectedVersion + 1;
+    const file = this.crypto.seal(next.content, documentAad(next.publicId, version, "file"));
+    const metadata = this.crypto.sealJson(next.envelope, documentAad(next.publicId, version, "metadata"));
+    const moved = c
+      .prepare(
+        `INSERT INTO document_versions(document_id, version, file_ciphertext, metadata_ciphertext, content_hmac,
+                                       size_bytes, issued_on, expires_on, created_at)
+         SELECT id, current_version, file_ciphertext, metadata_ciphertext, content_hmac,
+                size_bytes, issued_on, expires_on, COALESCE(updated_at, created_at)
+           FROM documents WHERE id = ? AND current_version = ?`,
+      )
+      .run(documentId, expectedVersion);
+    if (moved.changes !== 1) return false;
+    c.prepare(
+      `UPDATE documents
+          SET file_ciphertext = ?, metadata_ciphertext = ?, issued_on = ?, expires_on = ?, current_version = ?,
+              size_bytes = ?, content_hmac = ?, updated_at = ?
+        WHERE id = ? AND current_version = ?`,
+    ).run(
+      file,
+      metadata,
+      next.issuedOn,
+      next.expiresOn,
+      version,
+      next.content.length,
+      next.contentHmac,
+      next.now,
+      documentId,
+      expectedVersion,
+    );
+    return true;
+  }
+
+  /**
+   * 이 문서 종류를 요구하는 양식으로 준비 상태 확인(D-02)을 실행한 분석의 public_id.
+   * DocumentModule(D-02)이 생기면 그 Service 호출로 바꾼다. 지금은 읽기만 한다.
+   */
+  analysesRequiring(docType: DocType): string[] {
+    const rows = this.db.conn
+      .prepare(
+        `SELECT DISTINCT a.id, a.public_id
+           FROM preparation_checks pc
+           JOIN analyses a ON a.id = pc.analysis_id
+           JOIN form_requirements fr ON fr.template_id = pc.template_id
+          WHERE fr.document_type_code = ?
+          ORDER BY a.id`,
+      )
+      .all(docType) as { public_id: string }[];
+    return rows.map((r) => r.public_id);
+  }
+
   /** 파일과 정보를 함께 암호화해 버전 1로 저장한다. */
   insert(d: NewDocument): void {
     const file = this.crypto.seal(d.content, documentAad(d.publicId, 1, "file"));
