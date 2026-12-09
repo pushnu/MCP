@@ -41,6 +41,7 @@ better-sqlite3는 N-API 미리 빌드 파일이라 Electron 안에서도 다시 
 npm run package:win      # release/RObY-Setup-<버전>.exe (Windows에서)
 npm run package:linux    # release/linux-unpacked (개발 PC에서 실행 확인용)
 npm run smoke:package -- release/win-unpacked/roby.exe   # 설치본 안의 백엔드가 응답하는지
+npm run smoke:window -- release/win-unpacked/roby.exe   # 설치본 창을 띄워 보관함 만들기·화면 이동·잠금 해제(스크린샷: release/smoke-window)
 ```
 
 1. 화면·Main을 빌드한다(`npm run build`).

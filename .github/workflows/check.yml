@@ -35,7 +35,7 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-  # 설치 파일(NSIS)을 만들고, 그 안의 백엔드가 Electron 안의 Node로 켜지는지 확인한다(V-01).
+  # 설치 파일(NSIS)을 만들고, 그 안의 백엔드가 Electron 안의 Node로 켜지는지(V-01)와 창이 실제로 동작하는지 확인한다.
   package:
     needs: [check, desktop]
     runs-on: windows-latest
@@ -57,6 +57,16 @@ jobs:
         working-directory: desktop
       - run: npm run smoke:package -- release/win-unpacked/roby.exe
         working-directory: desktop
+      # 설치본 창을 실제로 띄워 보관함 만들기·화면 이동·잠금 해제를 해 본다.
+      - run: npm run smoke:window -- release/win-unpacked/roby.exe release/smoke-window
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: roby-windows-smoke-window
+          path: desktop/release/smoke-window/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: roby-windows-setup
