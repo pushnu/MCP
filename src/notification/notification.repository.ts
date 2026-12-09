@@ -73,6 +73,30 @@ export class NotificationRepository {
     return true;
   }
 
+  /** 해제되지 않은 알림의 읽음 상태를 바꾼다. 이미 READ면 처음 read_at을 둔다. 없거나 해제됐으면 null */
+  setStatus(
+    uuid: string,
+    status: "READ" | "UNREAD",
+    now: number,
+  ): { status: "READ" | "UNREAD"; readAt: number | null } | null {
+    const row = this.db.conn
+      .prepare("SELECT id FROM notifications WHERE public_id = ? AND resolved_at IS NULL")
+      .get(uuid) as { id: number } | undefined;
+    if (!row) return null;
+    if (status === "READ") {
+      this.db.conn
+        .prepare("UPDATE notifications SET status = 'READ', read_at = COALESCE(read_at, ?) WHERE id = ?")
+        .run(now, row.id);
+    } else {
+      this.db.conn.prepare("UPDATE notifications SET status = 'UNREAD', read_at = NULL WHERE id = ?").run(row.id);
+    }
+    const after = this.db.conn.prepare("SELECT status, read_at FROM notifications WHERE id = ?").get(row.id) as {
+      status: "READ" | "UNREAD";
+      read_at: number | null;
+    };
+    return { status: after.status, readAt: after.read_at };
+  }
+
   resolve(dedupeKey: string, now: number): void {
     this.db.conn
       .prepare("UPDATE notifications SET resolved_at = ? WHERE dedupe_key = ? AND resolved_at IS NULL")
