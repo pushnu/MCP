@@ -97,6 +97,7 @@ describe("B-06 보관 문서 상세 조회", () => {
       linkedProfileFieldIds: [],
       createdAt: iso(t.clock.now()),
       updatedAt: iso(t.clock.now()),
+      trashedAt: null,
     });
   });
 

@@ -29,6 +29,7 @@ export interface DocumentListItem {
   expiresAt: string | null;
   tags: string[];
   updatedAt: string;
+  trashedAt: string | null;
 }
 
 /** B-05 명세의 Response 표를 그대로 옮긴 타입 */
@@ -58,6 +59,7 @@ export interface DocumentDetailResponse {
   linkedProfileFieldIds: string[];
   createdAt: string;
   updatedAt: string;
+  trashedAt: string | null;
 }
 
 /** B-07 명세의 Response 표를 그대로 옮긴 타입 */
@@ -74,5 +76,12 @@ export interface DeleteDocumentResponse {
   documentId: string;
   deleted: boolean;
   deletedVersions: number;
+  invalidatedApprovals: string[];
+}
+
+/** B-10 명세의 Response 표를 그대로 옮긴 타입 */
+export interface TrashDocumentResponse {
+  documentId: string;
+  trashedAt: string;
   invalidatedApprovals: string[];
 }

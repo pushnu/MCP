@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   Inject,
   Param,
   Post,
@@ -21,6 +22,7 @@ import { CreateDocumentsBody } from "./dto/create-documents.body.js";
 import { DeleteDocumentQuery } from "./dto/delete-document.query.js";
 import { DocumentVaultBody } from "./dto/document-vault.body.js";
 import { DocumentVaultQuery } from "./dto/document-vault.query.js";
+import { DocumentVersionBody } from "./dto/document-version.body.js";
 import { FindDocumentsQuery } from "./dto/find-documents.query.js";
 import { GetDocumentQuery } from "./dto/get-document.query.js";
 import { GetDocumentFileQuery } from "./dto/get-document-file.query.js";
@@ -30,6 +32,7 @@ import type {
   DeleteDocumentResponse,
   DocumentDetailResponse,
   DocumentListResponse,
+  TrashDocumentResponse,
 } from "./responses.js";
 
 /** 한 번에 받는 파일 수와 파일당 크기 */
@@ -98,6 +101,17 @@ export class DocumentVaultController {
     @Query() _query: DocumentVaultQuery,
   ): AddVersionResponse {
     return this.documents.addVersion(documentId, file, dto);
+  }
+
+  /** B-10 보관 문서 휴지통으로 옮기기 */
+  @Post("vault/documents/:documentId/trash")
+  @HttpCode(200)
+  trash(
+    @Param("documentId") documentId: string,
+    @Body() dto: DocumentVersionBody,
+    @Query() _query: DocumentVaultQuery,
+  ): TrashDocumentResponse {
+    return this.documents.trash(documentId, dto.currentVersion);
   }
 
   /** B-08 보관 문서 삭제 */

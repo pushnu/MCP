@@ -37,6 +37,8 @@ export interface DocumentListRow {
   expiresOn: string | null;
   /** 정렬 값: updated_at, 없으면 created_at (초 단위 UTC) */
   sortedAt: number;
+  /** 휴지통으로 옮긴 시각. null이면 휴지통 밖 */
+  trashedAt: number | null;
 }
 
 interface ListRaw {
@@ -49,6 +51,7 @@ interface ListRaw {
   issued_on: string | null;
   expires_on: string | null;
   sorted_at: number;
+  trashed_at: number | null;
 }
 
 /** 상세 조회와 버전 등록에 쓰는 현재 행 */
@@ -65,6 +68,8 @@ export interface DocumentCurrent {
   createdAt: number;
   /** updated_at, 없으면 created_at. 현재 버전이 등록된 시각이다. */
   updatedAt: number;
+  /** 휴지통으로 옮긴 시각. null이면 휴지통 밖 */
+  trashedAt: number | null;
 }
 
 interface CurrentRaw {
@@ -79,6 +84,7 @@ interface CurrentRaw {
   expires_on: string | null;
   created_at: number;
   updated_at: number | null;
+  trashed_at: number | null;
 }
 
 /** AAD = "documents|public_id|버전|file" 또는 "…|metadata" */
@@ -97,11 +103,11 @@ export class DocumentVaultRepository {
    * after가 있으면 그 행 다음부터 읽는다. 종류·만료일은 평문이라 SQL로 거른다.
    */
   findPage(
-    filter: { docType?: DocType; expiringBefore?: string },
+    filter: { docType?: DocType; expiringBefore?: string; inTrash: boolean },
     after: { sortedAt: number; id: number } | null,
     limit: number,
   ): DocumentListRow[] {
-    const where: string[] = [];
+    const where: string[] = [filter.inTrash ? "trashed_at IS NOT NULL" : "trashed_at IS NULL"];
     const params: unknown[] = [];
     if (filter.docType) {
       where.push("document_type_code = ?");
@@ -118,7 +124,7 @@ export class DocumentVaultRepository {
     const rows = this.db.conn
       .prepare(
         `SELECT id, public_id, document_type_code, metadata_ciphertext, current_version, size_bytes, issued_on, expires_on,
-                COALESCE(updated_at, created_at) AS sorted_at
+                COALESCE(updated_at, created_at) AS sorted_at, trashed_at
            FROM documents
           ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
           ORDER BY sorted_at DESC, id DESC
@@ -138,6 +144,7 @@ export class DocumentVaultRepository {
       issuedOn: r.issued_on,
       expiresOn: r.expires_on,
       sortedAt: r.sorted_at,
+      trashedAt: r.trashed_at,
     }));
   }
 
@@ -146,7 +153,7 @@ export class DocumentVaultRepository {
     const r = this.db.conn
       .prepare(
         `SELECT id, public_id, document_type_code, file_ciphertext, metadata_ciphertext, current_version, size_bytes,
-                issued_on, expires_on, created_at, updated_at
+                issued_on, expires_on, created_at, updated_at, trashed_at
            FROM documents WHERE public_id = ?`,
       )
       .get(publicId) as CurrentRaw | undefined;
@@ -166,6 +173,7 @@ export class DocumentVaultRepository {
       expiresOn: r.expires_on,
       createdAt: r.created_at,
       updatedAt: r.updated_at ?? r.created_at,
+      trashedAt: r.trashed_at,
     };
   }
 
@@ -221,10 +229,12 @@ export class DocumentVaultRepository {
     };
   }
 
-  /** 현재 파일의 HMAC 지문이 같은 문서. 없으면 null */
+  /** 현재 파일의 HMAC 지문이 같은 문서(휴지통 밖). 없으면 null */
   findByHmac(hmac: Buffer): { publicId: string; version: number } | null {
     const row = this.db.conn
-      .prepare("SELECT public_id, current_version FROM documents WHERE content_hmac = ? ORDER BY id LIMIT 1")
+      .prepare(
+        "SELECT public_id, current_version FROM documents WHERE content_hmac = ? AND trashed_at IS NULL ORDER BY id LIMIT 1",
+      )
       .get(hmac) as { public_id: string; current_version: number } | undefined;
     return row ? { publicId: row.public_id, version: row.current_version } : null;
   }
@@ -313,6 +323,11 @@ export class DocumentVaultRepository {
     );
   }
 
+  /** 휴지통으로 옮기거나(시각) 꺼낸다(null). Db.tx 안에서 부른다. */
+  setTrashedAt(documentId: number, trashedAt: number | null): void {
+    this.db.conn.prepare("UPDATE documents SET trashed_at = ? WHERE id = ?").run(trashedAt, documentId);
+  }
+
   /** 문서를 지운다. 이전 버전은 CASCADE로, 개인정보 출처는 SET NULL로 따라간다. */
   remove(documentId: number): void {
     this.db.conn.prepare("DELETE FROM documents WHERE id = ?").run(documentId);
@@ -329,7 +344,7 @@ export class DocumentVaultRepository {
     return this.db.conn
       .prepare(
         `SELECT public_id AS publicId, current_version AS version, issued_on AS issuedOn, expires_on AS expiresOn
-           FROM documents WHERE document_type_code = ? ORDER BY issued_on IS NULL, issued_on DESC, id DESC`,
+           FROM documents WHERE document_type_code = ? AND trashed_at IS NULL ORDER BY issued_on IS NULL, issued_on DESC, id DESC`,
       )
       .all(docType) as { publicId: string; version: number; issuedOn: string | null; expiresOn: string | null }[];
   }
@@ -340,7 +355,7 @@ export class DocumentVaultRepository {
       .prepare(
         `SELECT d.public_id AS publicId, t.label AS typeLabel, d.expires_on AS expiresOn
            FROM documents d JOIN document_types t ON t.code = d.document_type_code
-          WHERE d.expires_on IS NOT NULL AND d.expires_on <= ? ORDER BY d.id`,
+          WHERE d.expires_on IS NOT NULL AND d.expires_on <= ? AND d.trashed_at IS NULL ORDER BY d.id`,
       )
       .all(until) as { publicId: string; typeLabel: string; expiresOn: string }[];
   }
