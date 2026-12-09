@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
 import { candidateAad, eventAad, type CandidateEnvelope, type EventEnvelope } from "./envelopes.js";
+import type { DbTime } from "./time.js";
 
 /** 목록에 쓰는 일정 한 행. 후보에서 온 일정은 후보·출처의 public_id와 externalUid를 함께 읽는다. */
 export interface EventListRow {
@@ -177,6 +178,37 @@ export class EventRepository {
       originSourceUuid: r.source_uuid,
       originExternalUid: candidate?.externalUid ?? null,
     };
+  }
+
+  /** 새 일정(revision 1)을 넣고 행 번호를 돌려준다. Db.tx 안에서 부른다. */
+  insert(e: {
+    publicId: string;
+    kind: string;
+    envelope: EventEnvelope;
+    time: DbTime;
+    originCandidateRowId: number | null;
+    now: number;
+  }): number {
+    const { lastInsertRowid } = this.db.conn
+      .prepare(
+        `INSERT INTO calendar_events(public_id, payload_ciphertext, start_utc, end_utc, time_zone, all_day_start_on,
+                all_day_end_on, revision, kind, origin_candidate_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+      )
+      .run(
+        e.publicId,
+        this.crypto.sealJson(e.envelope, eventAad(e.publicId, 1)),
+        e.time.startUtc,
+        e.time.endUtc,
+        e.time.timeZone,
+        e.time.allDayStartOn,
+        e.time.allDayEndOn,
+        e.kind,
+        e.originCandidateRowId,
+        e.now,
+        e.now,
+      );
+    return Number(lastInsertRowid);
   }
 }
 

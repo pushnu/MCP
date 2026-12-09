@@ -374,6 +374,26 @@ export class CandidateRepository {
       resultEventUuid: r.result_event_uuid,
     };
   }
+
+  /**
+   * 등록 결과 저장(H-01): 후보를 applied(새 일정) 또는 linked_duplicate(기존 일정에 연결)로 바꾸고
+   * 출처 항목을 그 일정에 연결한다. 후보 revision은 그대로다.
+   */
+  markRegistered(
+    c: { id: number; sourceItemId: number },
+    status: "applied" | "linked_duplicate",
+    eventRowId: number,
+    now: number,
+  ): void {
+    this.db.conn
+      .prepare(
+        "UPDATE event_candidates SET status = ?, result_event_id = ?, reviewed_at = ? WHERE id = ? AND status = 'pending'",
+      )
+      .run(status, eventRowId, now, c.id);
+    this.db.conn
+      .prepare("UPDATE calendar_source_items SET linked_event_id = ? WHERE id = ?")
+      .run(eventRowId, c.sourceItemId);
+  }
 }
 
 const SELECT = `

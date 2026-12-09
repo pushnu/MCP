@@ -111,3 +111,20 @@ export interface CheckResponse {
     conflicts: CandidateConflict[];
   }[];
 }
+
+/** H-01 후보별 등록 결과 */
+export interface CreateEventResult {
+  candidateId: string;
+  status: "CREATED" | "SKIPPED_DUPLICATE" | "BLOCKED_CONFLICT" | "BLOCKED_STALE" | "ALREADY_REGISTERED";
+  eventId: string | null;
+  conflictAcknowledged: boolean;
+  reason: string | null;
+}
+
+/** H-01 승인된 일정 등록 (alreadyProcessed는 ExecutionService가 붙인다) */
+export interface CreateEventsResponse {
+  approvalId: string;
+  results: CreateEventResult[];
+  createdCount: number;
+  calendarRevision: number;
+}
