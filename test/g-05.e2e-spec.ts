@@ -114,19 +114,17 @@ describe("G-05 일정 후보 수정·제외", () => {
 
   it("명세 예시와 같은 구조로 답하고, 이력을 남기고 검사 결과를 지운다", async () => {
     const d = await demo();
-    const check = t.app
-      .get(FieldCrypto)
-      .sealJson(
-        {
-          verdict: "OK",
-          checkedAt: t.clock.now(),
-          calendarRevision: 1,
-          candidateRevision: 1,
-          duplicates: [],
-          conflicts: [],
-        },
-        lastCheckAad(d.event.slice(4), 1),
-      );
+    const check = t.app.get(FieldCrypto).sealJson(
+      {
+        verdict: "OK",
+        checkedAt: t.clock.now(),
+        calendarRevision: 1,
+        candidateRevision: 1,
+        duplicates: [],
+        conflicts: [],
+      },
+      lastCheckAad(d.event.slice(4), 1),
+    );
     t.db.conn
       .prepare("UPDATE event_candidates SET last_check_ciphertext = ? WHERE public_id = ?")
       .run(check, d.event.slice(4));
