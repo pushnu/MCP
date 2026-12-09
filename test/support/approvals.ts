@@ -47,3 +47,24 @@ export async function createDraftApproval(
   if (res.status !== 201) throw new Error(`approval create ${res.status}`);
   return res.body;
 }
+
+/** 승인 요청을 만들고 바로 승인한다. 승인 ID(APR_…)를 돌려준다. */
+export async function approved(t: TestApp, body: object): Promise<string> {
+  const http = request(t.app.getHttpServer());
+  const created = await http.post("/api/approvals").set(AUTH).send(body);
+  if (created.status !== 201) throw new Error(`approval create ${created.status} ${JSON.stringify(created.body)}`);
+  const decided = await request(t.app.getHttpServer())
+    .post(`/api/approvals/${created.body.approvalId}/decision`)
+    .set(AUTH)
+    .send({ decision: "APPROVE", scopeHash: created.body.scopeHash });
+  if (decided.status !== 200) throw new Error(`approval decide ${decided.status}`);
+  return created.body.approvalId as string;
+}
+
+/**
+ * ExecutionService는 만료를 실제 시각(Date.now)으로 비교한다. 실행 시험은 고정 시각을 실제 시각에 맞춘다.
+ * (공통 코드 문제. E-01 PR에서 알렸다.)
+ */
+export function alignClockToRealTime(t: TestApp): void {
+  t.clock.value = Math.floor(Date.now() / 1000);
+}
