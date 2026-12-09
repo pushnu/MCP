@@ -96,21 +96,25 @@ export class PreparationService {
       profileCategories: requested.profileCategories ?? stored?.scope.profileCategories ?? [],
       documentTypes: requested.documentTypes ?? stored?.scope.documentTypes ?? [],
     };
-    const within = (asked: string[], allowed: string[]) => asked.every((v) => allowed.includes(v));
-    if (
-      !stored ||
-      !within(scope.profileCategories, stored.scope.profileCategories) ||
-      !within(scope.documentTypes, stored.scope.documentTypes)
-    ) {
+    const outside = (asked: string[], allowed: string[] | undefined) =>
+      asked.filter((v) => !(allowed ?? []).includes(v));
+    const extraCategories = outside(scope.profileCategories, stored?.scope.profileCategories);
+    const extraDocTypes = outside(scope.documentTypes, stored?.scope.documentTypes);
+    if (!stored || extraCategories.length > 0 || extraDocTypes.length > 0) {
+      // 무엇을 막았는지 코드로만 남긴다: 범위 밖 분류(또는 문서 종류)와 그 분류에 속한 항목 코드.
+      const target = !stored
+        ? { targetType: "ANALYSIS", targetId: analysisId }
+        : extraCategories.length > 0
+          ? { targetType: "PROFILE_CATEGORY", targetId: extraCategories[0]! }
+          : { targetType: "DOCUMENT_TYPE", targetId: extraDocTypes[0]! };
       this.audit.write({
         actor: "AI_TOOL",
         channel: "MCP",
         action: "TOOL_CALL",
         result: "BLOCKED",
         reasonCode: "SCOPE_MISMATCH",
-        targetType: "ANALYSIS",
-        targetId: analysisId,
-        usedFields: this.templates.fieldCodesIn(requested.profileCategories ?? []),
+        ...target,
+        usedFields: this.templates.fieldCodesIn(stored ? extraCategories : scope.profileCategories),
       });
       throw new ApiError(403, "SCOPE_MISMATCH", "사용자가 허용한 조회 범위를 벗어났습니다.");
     }
