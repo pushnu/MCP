@@ -41,12 +41,21 @@ describe("G-03 일정 후보 목록 조회", () => {
     const byKind = (k: string) => `CND_${rows.find((r) => r.kind === k)!.public_id}`;
     return { analysisId, sourceId, deadline: byKind("DEADLINE"), event: byKind("EVENT") };
   }
-  const setStatus = (candidateId: string, status: string) =>
+  /** DB 상태를 바꾼다. 등록 상태(applied·linked_duplicate)는 DB 제약상 결과 일정이 있어야 한다. */
+  function setStatus(candidateId: string, status: string): void {
+    let resultEvent: number | bigint | null = null;
+    if (status === "applied" || status === "linked_duplicate") {
+      resultEvent = t.db.conn
+        .prepare(
+          `INSERT INTO calendar_events(public_id, payload_ciphertext, start_utc, end_utc, time_zone, kind)
+           VALUES (?, X'01', 1796500000, 1796503600, 'Asia/Seoul', 'EVENT')`,
+        )
+        .run(randomUUID()).lastInsertRowid;
+    }
     t.db.conn
-      .prepare(
-        "UPDATE event_candidates SET status = ?, reviewed_at = CASE WHEN ? = 'pending' THEN NULL ELSE ? END WHERE public_id = ?",
-      )
-      .run(status, status, t.clock.now(), candidateId.slice(4));
+      .prepare("UPDATE event_candidates SET status = ?, reviewed_at = ?, result_event_id = ? WHERE public_id = ?")
+      .run(status, status === "pending" ? null : t.clock.now(), resultEvent, candidateId.slice(4));
+  }
 
   describe("공통", () => {
     it("세션 토큰이 없으면 401", async () => {
