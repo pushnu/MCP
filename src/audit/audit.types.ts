@@ -13,6 +13,11 @@ export const AUDIT_ACTIONS = [
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
+/** 명세(I-03)에 없는 내부 action. A-02~A-04가 쓴다. */
+export const INTERNAL_AUDIT_ACTIONS = ["VAULT_SETUP"] as const;
+
+export type InternalAuditAction = (typeof INTERNAL_AUDIT_ACTIONS)[number];
+
 /**
  * 감사 기록 한 줄. 값이 들어갈 길을 없애려고 코드와 ID만 받는다(자유 문자열 없음).
  * - reasonCode: 오류 코드(예: STALE_APPROVAL)
@@ -23,7 +28,7 @@ export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 export interface AuditEntry {
   actor: "USER" | "SYSTEM" | "AI_TOOL";
   channel: "HTTP" | "MCP" | "INTERNAL";
-  action: AuditAction;
+  action: AuditAction | InternalAuditAction;
   result: "SUCCEEDED" | "FAILED" | "BLOCKED";
   reasonCode?: string;
   approvalId?: string;
