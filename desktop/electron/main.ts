@@ -269,7 +269,19 @@ function createWindow(): void {
   else void win.loadFile(join(__dirname, "..", "dist-renderer", "index.html"));
 }
 
+// 같은 PC에서 두 번 실행하면 백엔드 두 개가 같은 DB를 열게 된다. 두 번째 실행은 첫 창을 앞으로 가져오고 끝낸다.
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.quit();
+
+app.on("second-instance", () => {
+  const win = BrowserWindow.getAllWindows()[0];
+  if (win === undefined) return;
+  if (win.isMinimized()) win.restore();
+  win.focus();
+});
+
 app.whenReady().then(async () => {
+  if (!firstInstance) return;
   registerIpc();
   try {
     backend = await startBackend(
