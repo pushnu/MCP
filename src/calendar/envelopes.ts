@@ -50,3 +50,22 @@ export interface LastCheckEnvelope {
 
 export const lastCheckAad = (publicId: string, revision: number): string =>
   `event_candidates|${publicId}|${revision}|last_check`;
+
+/**
+ * calendar_event_revisions.previous_state_ciphertext: 바뀌기 전(또는 지우기 전) 일정 전체 (H-03·H-04).
+ * AAD = "calendar_event_revisions|일정 public_id|그때 revision|previous_state"
+ */
+export interface EventRevisionEnvelope {
+  title: string;
+  location: string | null;
+  description: string | null;
+  kind: string;
+  startUtc: number;
+  endUtc: number;
+  timeZone: string;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+}
+
+export const eventRevisionAad = (publicId: string, revision: number): string =>
+  `calendar_event_revisions|${publicId}|${revision}|previous_state`;
