@@ -1,6 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
-import { basename, join, resolve } from "node:path";
+import { basename, join } from "node:path";
 import {
   callBackend,
   downloadFromBackend,
@@ -13,25 +13,12 @@ import {
 } from "./backend";
 import { buildDocumentForm, DOCUMENT_EXTENSIONS, MAX_FILES } from "./documents";
 import { safeFileName } from "./file-names";
+import { backendLaunch } from "./launch";
 import { isGoogleAuthUrl, parseApiRequest, RequestRejected } from "./request-guard";
 
 const startedAt = new Date().toISOString();
 const devServerUrl = process.env.ROBY_DEV_SERVER_URL;
 let backend: RunningBackend | null = null;
-
-/**
- * 개발 중에는 저장소 루트에서 `npm run build`로 만든 백엔드(dist/main.js)를 시스템 Node로 띄운다.
- * better-sqlite3가 Electron의 Node와 ABI가 달라 ELECTRON_RUN_AS_NODE로는 띄우지 않는다.
- * 경로는 비밀이 아니므로 환경 변수로 바꿀 수 있다.
- */
-function backendOptions() {
-  const repoRoot = resolve(app.getAppPath(), "..");
-  return {
-    nodePath: process.env.ROBY_NODE_PATH ?? "node",
-    entry: process.env.ROBY_BACKEND_ENTRY ?? join(repoRoot, "dist", "main.js"),
-    cwd: repoRoot,
-  };
-}
 
 /** 우리 화면에서 온 IPC만 받는다. */
 function fromOurPage(event: IpcMainInvokeEvent): boolean {
@@ -167,7 +154,15 @@ function createWindow(): void {
 app.whenReady().then(async () => {
   registerIpc();
   try {
-    backend = await startBackend(backendOptions());
+    backend = await startBackend(
+      backendLaunch({
+        isPackaged: app.isPackaged,
+        appPath: app.getAppPath(),
+        resourcesPath: process.resourcesPath,
+        execPath: process.execPath,
+        env: process.env,
+      }),
+    );
   } catch (e) {
     // 화면은 띄우고, 요청마다 BACKEND_UNAVAILABLE을 돌려준다.
     console.error(e instanceof Error ? e.message : "백엔드를 시작하지 못했습니다.");
