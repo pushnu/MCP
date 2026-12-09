@@ -1,7 +1,14 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
-import { candidateAad, eventAad, type CandidateEnvelope, type EventEnvelope } from "./envelopes.js";
+import {
+  candidateAad,
+  eventAad,
+  eventRevisionAad,
+  type CandidateEnvelope,
+  type EventEnvelope,
+  type EventRevisionEnvelope,
+} from "./envelopes.js";
 import type { DbTime } from "./time.js";
 
 /** 목록에 쓰는 일정 한 행. 후보에서 온 일정은 후보·출처의 public_id와 externalUid를 함께 읽는다. */
@@ -209,6 +216,71 @@ export class EventRepository {
         e.now,
       );
     return Number(lastInsertRowid);
+  }
+
+  /**
+   * 바뀌기 전 상태를 이력에 남긴다(H-03·H-04). revision은 바뀌기 전 버전. Db.tx 안에서 부른다.
+   * causedByCandidateRowId: 변경·취소 안내 후보에서 왔으면 그 후보 행 번호
+   */
+  saveRevision(e: EventListRow, causedByCandidateRowId: number | null, now: number): void {
+    const state: EventRevisionEnvelope = {
+      title: e.envelope.title,
+      location: e.envelope.location,
+      description: e.envelope.description,
+      kind: e.kind,
+      startUtc: e.startUtc,
+      endUtc: e.endUtc,
+      timeZone: e.timeZone,
+      allDayStartOn: e.allDayStartOn,
+      allDayEndOn: e.allDayEndOn,
+    };
+    this.db.conn
+      .prepare(
+        `INSERT INTO calendar_event_revisions(event_id, revision, previous_state_ciphertext, caused_by_candidate_id,
+                replaced_at) VALUES (?, ?, ?, ?, ?)`,
+      )
+      .run(
+        e.id,
+        e.revision,
+        this.crypto.sealJson(state, eventRevisionAad(e.publicId, e.revision)),
+        causedByCandidateRowId,
+        now,
+      );
+  }
+
+  /**
+   * 일정을 revision+1로 바꾼다. revision이 그대로이고 지우지 않은 일정만 바꾸며, 바꿨으면 true. Db.tx 안에서 부른다.
+   */
+  update(e: {
+    id: number;
+    publicId: string;
+    revision: number;
+    kind: string;
+    envelope: EventEnvelope;
+    time: DbTime;
+    now: number;
+  }): boolean {
+    const next = e.revision + 1;
+    const { changes } = this.db.conn
+      .prepare(
+        `UPDATE calendar_events SET payload_ciphertext = ?, start_utc = ?, end_utc = ?, time_zone = ?,
+                all_day_start_on = ?, all_day_end_on = ?, kind = ?, revision = ?, updated_at = ?
+          WHERE id = ? AND revision = ? AND deleted_at IS NULL`,
+      )
+      .run(
+        this.crypto.sealJson(e.envelope, eventAad(e.publicId, next)),
+        e.time.startUtc,
+        e.time.endUtc,
+        e.time.timeZone,
+        e.time.allDayStartOn,
+        e.time.allDayEndOn,
+        e.kind,
+        next,
+        e.now,
+        e.id,
+        e.revision,
+      );
+    return changes === 1;
   }
 }
 

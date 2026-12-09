@@ -128,3 +128,18 @@ export interface CreateEventsResponse {
   createdCount: number;
   calendarRevision: number;
 }
+
+/** H-03에서 바뀔 수 있는 일정 값 */
+export type EventField = "title" | "kind" | "start" | "end" | "allDay" | "timeZone" | "location" | "description";
+
+export interface UpdateEventResponse {
+  eventId: string;
+  revision: number;
+  changedFields: EventField[];
+  before: Partial<Pick<EventItemResponse, EventField>>;
+  after: Partial<Pick<EventItemResponse, EventField>>;
+  conflicts: CandidateConflict[];
+  fromCandidateId: string | null;
+  calendarRevision: number;
+  updatedAt: string;
+}
