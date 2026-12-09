@@ -5,13 +5,15 @@ import { ApiError } from "../common/api-error.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { KeyStore } from "../core/key-store.js";
+import { NotificationService } from "../notification/notification.service.js";
 import { ConnectorRepository, type ConnectorStatus } from "./connector.repository.js";
 import type { GoogleCallbackQuery } from "./dto/google-callback.query.js";
 import { GOOGLE_SCOPES, type GoogleFeature } from "./envelopes.js";
+import { CONNECTOR_EXPIRED_KEY, GoogleAccess } from "./google-access.js";
 import { GoogleAuthApi, type GoogleTokenResponse } from "./google-auth.api.js";
 import { GOOGLE_OAUTH_CLIENT, type GoogleOAuthClient } from "./google-oauth.config.js";
 import { OAUTH_STATE_TTL_SECONDS, OAuthStateStore } from "./oauth-state.store.js";
-import type { ConnectResponse } from "./responses.js";
+import type { ConnectResponse, DisconnectResponse } from "./responses.js";
 
 const GOOGLE = "google";
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
@@ -34,6 +36,8 @@ export class GoogleOAuthService implements OnModuleInit {
     @Inject(KeyStore) private readonly keys: KeyStore,
     @Inject(Db) private readonly db: Db,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(GoogleAccess) private readonly access: GoogleAccess,
+    @Inject(NotificationService) private readonly notifications: NotificationService,
   ) {}
 
   /** 앱 시작 때 CONNECTING이 남아 있으면 토큰이 있으면 CONNECTED, 없으면 NOT_CONNECTED로 되돌린다. */
@@ -127,6 +131,8 @@ export class GoogleOAuthService implements OnModuleInit {
     }
     const granted = tokens.scope.split(/\s+/).filter((s) => FEATURE_SCOPES.includes(s));
     const now = this.clock.now();
+    // 옛 연결의 갱신이 늦게 끝나도 새 토큰을 덮지 못하게 세대를 올린다.
+    this.access.cutOff();
     this.db.tx(() =>
       this.repo.saveConnection({
         connectorId: GOOGLE,
@@ -140,6 +146,36 @@ export class GoogleOAuthService implements OnModuleInit {
         now,
       }),
     );
+    this.notifications.resolve(CONNECTOR_EXPIRED_KEY);
+  }
+
+  /**
+   * F-04 연결 해제. 토큰을 메모리로 읽고 DB에서 지워 커밋한 뒤 Google에 폐기를 요청한다.
+   * 폐기가 실패해도 로컬에는 토큰이 남지 않는다. 진행 중인 호출은 취소하고 세대를 올린다.
+   */
+  async disconnect(): Promise<DisconnectResponse> {
+    const row = this.repo.find(GOOGLE);
+    if (!row) throw new Error("connector row is missing");
+    const hasToken = this.repo.hasToken(GOOGLE);
+    if (row.status === "NOT_CONNECTED" || (row.status === "CONNECTING" && !hasToken)) {
+      throw new ApiError(409, "GOOGLE_NOT_CONNECTED", "연결된 Google 계정이 없습니다.");
+    }
+    // 열리지 않으면 여기서 422가 나고 아무것도 바뀌지 않는다.
+    const token = this.repo.token(GOOGLE);
+    const now = this.clock.now();
+
+    this.states.clear();
+    this.access.cutOff();
+    this.db.tx(() => this.repo.clearConnection(GOOGLE));
+    this.notifications.resolve(CONNECTOR_EXPIRED_KEY);
+
+    const tokenRevoked = token === null ? false : await this.revokeQuietly(token.refreshToken);
+    return {
+      connectorId: GOOGLE,
+      status: "NOT_CONNECTED",
+      tokenRevoked,
+      disconnectedAt: new Date(now * 1000).toISOString().replace(".000Z", "Z"),
+    };
   }
 
   /** 토큰 폐기를 시도한다(5초 제한). 실패해도 예외를 던지지 않는다. 폐기했으면 true */

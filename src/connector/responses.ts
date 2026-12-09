@@ -22,3 +22,10 @@ export interface ConnectResponse {
   requestedScopes: string[];
   expiresIn: number;
 }
+
+export interface DisconnectResponse {
+  connectorId: string;
+  status: "NOT_CONNECTED";
+  tokenRevoked: boolean;
+  disconnectedAt: string;
+}

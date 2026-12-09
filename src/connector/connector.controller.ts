@@ -1,10 +1,11 @@
-import { Body, Controller, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Post, Query } from "@nestjs/common";
 import { AllowLocked } from "../common/access.js";
 import { ConnectorService } from "./connector.service.js";
+import { ConnectorBody } from "./dto/connector.body.js";
 import { ConnectGoogleDto } from "./dto/connect-google.dto.js";
 import { ConnectorQuery } from "./dto/connector.query.js";
 import { GoogleOAuthService } from "./google-oauth.service.js";
-import type { ConnectorListResponse, ConnectResponse } from "./responses.js";
+import type { ConnectorListResponse, ConnectResponse, DisconnectResponse } from "./responses.js";
 
 @Controller()
 export class ConnectorController {
@@ -25,5 +26,12 @@ export class ConnectorController {
   @HttpCode(200)
   connect(@Body() dto: ConnectGoogleDto, @Query() _query: ConnectorQuery): ConnectResponse {
     return this.oauth.start(dto.features);
+  }
+
+  /** F-04 Google 연결 해제. 폐기가 실패해도 로컬 토큰은 지운다. */
+  @Delete("connectors/google")
+  @HttpCode(200)
+  disconnectGoogle(@Body() _body: ConnectorBody, @Query() _query: ConnectorQuery): Promise<DisconnectResponse> {
+    return this.oauth.disconnect();
   }
 }

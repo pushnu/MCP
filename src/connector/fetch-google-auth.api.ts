@@ -1,5 +1,10 @@
 import { Injectable } from "@nestjs/common";
-import { GoogleAuthApi, type GoogleTokenResponse } from "./google-auth.api.js";
+import {
+  GoogleAuthApi,
+  GoogleHttpError,
+  GoogleInvalidGrantError,
+  type GoogleTokenResponse,
+} from "./google-auth.api.js";
 import type { GoogleOAuthClient } from "./google-oauth.config.js";
 
 const TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token";
@@ -20,8 +25,11 @@ export class FetchGoogleAuthApi extends GoogleAuthApi {
       grant_type: "authorization_code",
     });
     if (input.client.clientSecret) body.set("client_secret", input.client.clientSecret);
-    const res = await fetch(TOKEN_ENDPOINT, { method: "POST", body, signal });
-    if (!res.ok) throw new Error(`google token endpoint ${res.status}`);
+    return this.tokenResponse(await fetch(TOKEN_ENDPOINT, { method: "POST", body, signal }));
+  }
+
+  private async tokenResponse(res: Response): Promise<GoogleTokenResponse> {
+    if (!res.ok) throw new GoogleHttpError(res.status);
     const json = (await res.json()) as Record<string, unknown>;
     if (typeof json.access_token !== "string" || typeof json.expires_in !== "number") {
       throw new Error("google token response is malformed");
@@ -37,10 +45,24 @@ export class FetchGoogleAuthApi extends GoogleAuthApi {
 
   async revoke(token: string, signal: AbortSignal): Promise<void> {
     const res = await fetch(REVOKE_ENDPOINT, { method: "POST", body: new URLSearchParams({ token }), signal });
-    if (!res.ok) throw new Error(`google revoke endpoint ${res.status}`);
+    if (!res.ok) throw new GoogleHttpError(res.status);
   }
 
-  refresh(): Promise<GoogleTokenResponse> {
-    throw new Error("not implemented");
+  async refresh(
+    input: { refreshToken: string; client: GoogleOAuthClient },
+    signal: AbortSignal,
+  ): Promise<GoogleTokenResponse> {
+    const body = new URLSearchParams({
+      refresh_token: input.refreshToken,
+      client_id: input.client.clientId,
+      grant_type: "refresh_token",
+    });
+    if (input.client.clientSecret) body.set("client_secret", input.client.clientSecret);
+    const res = await fetch(TOKEN_ENDPOINT, { method: "POST", body, signal });
+    if (res.status === 400 || res.status === 401) {
+      const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (json.error === "invalid_grant") throw new GoogleInvalidGrantError();
+    }
+    return this.tokenResponse(res);
   }
 }
