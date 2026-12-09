@@ -1,10 +1,11 @@
-import { Body, Controller, Inject, Post, Query, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Post, Query, Res, UploadedFiles, UseInterceptors } from "@nestjs/common";
 import { FilesInterceptor } from "@nestjs/platform-express";
 import type { Response } from "express";
 import { DocumentVaultService } from "./document-vault.service.js";
 import { CreateDocumentsBody } from "./dto/create-documents.body.js";
 import { DocumentVaultQuery } from "./dto/document-vault.query.js";
-import type { CreateDocumentsResponse } from "./responses.js";
+import { FindDocumentsQuery } from "./dto/find-documents.query.js";
+import type { CreateDocumentsResponse, DocumentListResponse } from "./responses.js";
 
 /** 한 번에 받는 파일 수와 파일당 크기 */
 const MAX_FILES = 10;
@@ -13,6 +14,12 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 @Controller()
 export class DocumentVaultController {
   constructor(@Inject(DocumentVaultService) private readonly documents: DocumentVaultService) {}
+
+  /** B-05 보관 문서 목록 조회 */
+  @Get("vault/documents")
+  find(@Query() q: FindDocumentsQuery): DocumentListResponse {
+    return this.documents.find(q);
+  }
 
   /** B-04 개인정보 파일 일괄 등록 (암호화). 모두 성공이면 201, 하나라도 실패면 207 */
   @Post("vault/documents")
