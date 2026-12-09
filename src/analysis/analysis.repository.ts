@@ -41,6 +41,17 @@ export interface PreviewRow {
   expiresAt: number;
 }
 
+export interface AnalysisRow {
+  id: number;
+  publicId: string;
+  sourceRowId: number;
+  status: AnalysisStatus;
+  result: AnalysisResultEnvelope | null;
+  errorCode: string | null;
+  createdAt: number;
+  completedAt: number | null;
+}
+
 export interface ClaimedAnalysis {
   id: number;
   publicId: string;
@@ -134,6 +145,40 @@ export class AnalysisRepository {
       )
       .run(this.crypto.sealJson(result, resultAad(a.publicId)), templateRowId, now, a.id);
     return changes === 1;
+  }
+
+  /** C-05: 분석 한 건. 결과는 SUCCEEDED일 때만 연다. */
+  find(publicId: string): AnalysisRow | null {
+    const r = this.db.conn
+      .prepare(
+        "SELECT id, public_id, source_id, status, result_ciphertext, error_code, created_at, completed_at FROM analyses WHERE public_id = ?",
+      )
+      .get(publicId) as
+      | {
+          id: number;
+          public_id: string;
+          source_id: number;
+          status: AnalysisStatus;
+          result_ciphertext: Buffer | null;
+          error_code: string | null;
+          created_at: number;
+          completed_at: number | null;
+        }
+      | undefined;
+    if (!r) return null;
+    return {
+      id: r.id,
+      publicId: r.public_id,
+      sourceRowId: r.source_id,
+      status: r.status,
+      result:
+        r.status === "SUCCEEDED" && r.result_ciphertext
+          ? this.crypto.openJson<AnalysisResultEnvelope>(r.result_ciphertext, resultAad(r.public_id))
+          : null,
+      errorCode: r.error_code,
+      createdAt: r.created_at,
+      completedAt: r.completed_at,
+    };
   }
 
   /**

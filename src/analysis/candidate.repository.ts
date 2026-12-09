@@ -15,6 +15,16 @@ export interface ActiveEvent {
   allDayEndOn: string | null;
 }
 
+export interface CandidateSummary {
+  publicId: string;
+  kind: string;
+  title: string;
+  startUtc: number | null;
+  endUtc: number | null;
+  timeZone: string | null;
+  confirmationReasons: string[];
+}
+
 export interface NewCandidate {
   publicId: string;
   sourceItemId: number;
@@ -116,6 +126,43 @@ export class CandidateRepository {
         "INSERT INTO event_candidate_history(candidate_id, revision, changed_by, changed_at) VALUES (?, 1, 'SYSTEM', ?)",
       )
       .run(lastInsertRowid, c.now);
+  }
+
+  /** C-05: 후보의 현재 값(현재 revision의 봉투). 없는 ID는 빠진다. 순서는 ids 순서다. */
+  findSummaries(publicIds: string[]): CandidateSummary[] {
+    if (publicIds.length === 0) return [];
+    const rows = this.db.conn
+      .prepare(
+        `SELECT public_id, revision, kind, start_utc, end_utc, time_zone, confirmation_reasons, payload_ciphertext
+           FROM event_candidates WHERE public_id IN (${publicIds.map(() => "?").join(", ")})`,
+      )
+      .all(...publicIds) as {
+      public_id: string;
+      revision: number;
+      kind: string;
+      start_utc: number | null;
+      end_utc: number | null;
+      time_zone: string | null;
+      confirmation_reasons: string;
+      payload_ciphertext: Buffer;
+    }[];
+    const byId = new Map(rows.map((r) => [r.public_id, r]));
+    return publicIds.flatMap((id) => {
+      const r = byId.get(id);
+      if (!r) return [];
+      return [
+        {
+          publicId: r.public_id,
+          kind: r.kind,
+          title: this.crypto.openJson<CandidateEnvelope>(r.payload_ciphertext, candidateAad(r.public_id, r.revision))
+            .title,
+          startUtc: r.start_utc,
+          endUtc: r.end_utc,
+          timeZone: r.time_zone,
+          confirmationReasons: JSON.parse(r.confirmation_reasons) as string[],
+        },
+      ];
+    });
   }
 
   /** 이 수집 출처들의 항목에 연결된, 지워지지 않은 일정 */

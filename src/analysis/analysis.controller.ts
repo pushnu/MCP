@@ -1,8 +1,8 @@
-import { Body, Controller, HttpCode, Inject, Post, Query } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Query } from "@nestjs/common";
 import { AnalysisService } from "./analysis.service.js";
 import { AnalysisQuery } from "./dto/analysis.query.js";
 import { CreateAnalysisDto } from "./dto/create-analysis.dto.js";
-import type { CreateAnalysisResponse } from "./responses.js";
+import type { AnalysisResponse, CreateAnalysisResponse } from "./responses.js";
 
 @Controller()
 export class AnalysisController {
@@ -13,5 +13,11 @@ export class AnalysisController {
   @HttpCode(202)
   create(@Body() dto: CreateAnalysisDto, @Query() _query: AnalysisQuery): CreateAnalysisResponse {
     return this.analyses.enqueue(dto);
+  }
+
+  /** C-05 분석 결과 조회 */
+  @Get("analyses/:analysisId")
+  get(@Param("analysisId") analysisId: string, @Query() _query: AnalysisQuery): AnalysisResponse {
+    return this.analyses.get(analysisId);
   }
 }
