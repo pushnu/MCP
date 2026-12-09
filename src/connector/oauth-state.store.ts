@@ -11,6 +11,8 @@ interface Pending {
   state: string;
   codeVerifier: string;
   features: GoogleFeature[];
+  /** 로그인 주소에 넣은 redirect_uri. 토큰 교환에 똑같이 써야 한다. */
+  redirectUri: string;
   /** 시작 전 상태. 끝나지 않으면 여기로 되돌린다. */
   previousStatus: ConnectorStatus;
   expiresAt: number;
@@ -28,13 +30,18 @@ export class OAuthStateStore {
 
   constructor(@Inject(Clock) private readonly clock: Clock) {}
 
-  issue(features: GoogleFeature[], previousStatus: ConnectorStatus): { state: string; codeChallenge: string } {
+  issue(
+    features: GoogleFeature[],
+    previousStatus: ConnectorStatus,
+    redirectUri: string,
+  ): { state: string; codeChallenge: string } {
     const state = base64url(randomBytes(32));
     const codeVerifier = base64url(randomBytes(32));
     this.pending = {
       state,
       codeVerifier,
       features,
+      redirectUri,
       previousStatus,
       expiresAt: this.clock.now() + OAUTH_STATE_TTL_SECONDS,
     };
@@ -42,13 +49,20 @@ export class OAuthStateStore {
   }
 
   /** state가 맞고 만료 전이면 꺼내면서 지운다(한 번만 사용). 없거나 만료면 null */
-  consume(state: string): { codeVerifier: string; features: GoogleFeature[]; previousStatus: ConnectorStatus } | null {
+  consume(
+    state: string,
+  ): { codeVerifier: string; features: GoogleFeature[]; redirectUri: string; previousStatus: ConnectorStatus } | null {
     const p = this.pending;
     if (!p || !sameText(p.state, state)) return null;
     // 만료된 대기는 takeExpired가 이전 상태로 되돌리도록 남겨 둔다. 다시 쓸 수는 없다.
     if (p.expiresAt <= this.clock.now()) return null;
     this.pending = null;
-    return { codeVerifier: p.codeVerifier, features: p.features, previousStatus: p.previousStatus };
+    return {
+      codeVerifier: p.codeVerifier,
+      features: p.features,
+      redirectUri: p.redirectUri,
+      previousStatus: p.previousStatus,
+    };
   }
 
   /** 대기 중이면 시작 전 상태. 없으면 null */

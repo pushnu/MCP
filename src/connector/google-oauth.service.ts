@@ -2,8 +2,13 @@ import { Inject, Injectable, type OnModuleInit } from "@nestjs/common";
 import { HttpAdapterHost } from "@nestjs/core";
 import type { AddressInfo } from "node:net";
 import { ApiError } from "../common/api-error.js";
+import { Clock } from "../core/clock.js";
+import { Db } from "../core/db.js";
+import { KeyStore } from "../core/key-store.js";
 import { ConnectorRepository, type ConnectorStatus } from "./connector.repository.js";
+import type { GoogleCallbackQuery } from "./dto/google-callback.query.js";
 import { GOOGLE_SCOPES, type GoogleFeature } from "./envelopes.js";
+import { GoogleAuthApi, type GoogleTokenResponse } from "./google-auth.api.js";
 import { GOOGLE_OAUTH_CLIENT, type GoogleOAuthClient } from "./google-oauth.config.js";
 import { OAUTH_STATE_TTL_SECONDS, OAuthStateStore } from "./oauth-state.store.js";
 import type { ConnectResponse } from "./responses.js";
@@ -12,6 +17,9 @@ const GOOGLE = "google";
 const AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth";
 /** 계정 이메일을 id_token으로 받기 위한 권한. requestedScopes에는 넣지 않는다. */
 const IDENTITY_SCOPES = ["openid", "email"];
+const FEATURE_SCOPES: string[] = Object.values(GOOGLE_SCOPES);
+const EXCHANGE_TIMEOUT_MS = 10_000;
+const REVOKE_TIMEOUT_MS = 5_000;
 export const CALLBACK_PATH = "/api/connectors/google/callback";
 
 /** Google OAuth(PKCE) 흐름. F-01 시작, F-02 콜백, F-04 해제 */
@@ -22,6 +30,10 @@ export class GoogleOAuthService implements OnModuleInit {
     @Inject(ConnectorRepository) private readonly repo: ConnectorRepository,
     @Inject(OAuthStateStore) private readonly states: OAuthStateStore,
     @Inject(HttpAdapterHost) private readonly adapterHost: HttpAdapterHost,
+    @Inject(GoogleAuthApi) private readonly api: GoogleAuthApi,
+    @Inject(KeyStore) private readonly keys: KeyStore,
+    @Inject(Db) private readonly db: Db,
+    @Inject(Clock) private readonly clock: Clock,
   ) {}
 
   /** 앱 시작 때 CONNECTING이 남아 있으면 토큰이 있으면 CONNECTED, 없으면 NOT_CONNECTED로 되돌린다. */
@@ -52,12 +64,13 @@ export class GoogleOAuthService implements OnModuleInit {
     }
     const previous: ConnectorStatus =
       current.status === "CONNECTING" ? (this.states.previousStatus() ?? this.fallbackStatus()) : current.status;
-    const { state, codeChallenge } = this.states.issue(features, previous);
+    const redirectUri = this.redirectUri();
+    const { state, codeChallenge } = this.states.issue(features, previous, redirectUri);
     this.repo.setStatus(GOOGLE, "CONNECTING");
 
     const params = new URLSearchParams({
       client_id: this.client.clientId,
-      redirect_uri: this.redirectUri(),
+      redirect_uri: redirectUri,
       response_type: "code",
       scope: [...IDENTITY_SCOPES, ...requestedScopes].join(" "),
       code_challenge: codeChallenge,
@@ -77,6 +90,68 @@ export class GoogleOAuthService implements OnModuleInit {
     };
   }
 
+  /**
+   * F-02 콜백. state는 꺼내는 순간 지운다. 실패하면 연결 대기 전 상태로 되돌린다.
+   * 잠금 중이면 토큰 교환을 하지 않고, 교환하는 동안 잠기면 받은 토큰의 폐기를 시도한 뒤 423.
+   */
+  async finish(q: GoogleCallbackQuery): Promise<void> {
+    const pending = this.states.consume(q.state);
+    if (!pending) {
+      this.expireStale();
+      throw new ApiError(400, "STATE_MISMATCH", "연결 요청을 확인할 수 없습니다.");
+    }
+    const fail = (e: ApiError): never => {
+      this.repo.revertConnecting(GOOGLE, pending.previousStatus);
+      throw e;
+    };
+    if (q.error !== undefined) fail(new ApiError(400, "ACCESS_DENIED", "Google 연결이 취소되었습니다."));
+    if (q.code === undefined) fail(new ApiError(400, "VALIDATION_ERROR", "요청 값을 확인해 주세요."));
+    if (!this.keys.unlocked) fail(new ApiError(423, "VAULT_LOCKED", "보관함이 잠겨 있습니다."));
+    if (!this.client) fail(new ApiError(502, "GOOGLE_TOKEN_EXCHANGE_FAILED", "Google 연결을 마치지 못했습니다."));
+
+    let tokens: GoogleTokenResponse;
+    try {
+      tokens = await this.api.exchangeCode(
+        { code: q.code!, codeVerifier: pending.codeVerifier, redirectUri: pending.redirectUri, client: this.client! },
+        AbortSignal.timeout(EXCHANGE_TIMEOUT_MS),
+      );
+    } catch {
+      return fail(new ApiError(502, "GOOGLE_TOKEN_EXCHANGE_FAILED", "Google 연결을 마치지 못했습니다."));
+    }
+
+    const email = emailOf(tokens.idToken);
+    if (!this.keys.unlocked || tokens.refreshToken === null || email === null) {
+      await this.revokeQuietly(tokens.refreshToken ?? tokens.accessToken);
+      if (!this.keys.unlocked) fail(new ApiError(423, "VAULT_LOCKED", "보관함이 잠겨 있습니다."));
+      fail(new ApiError(502, "GOOGLE_TOKEN_EXCHANGE_FAILED", "Google 연결을 마치지 못했습니다."));
+    }
+    const granted = tokens.scope.split(/\s+/).filter((s) => FEATURE_SCOPES.includes(s));
+    const now = this.clock.now();
+    this.db.tx(() =>
+      this.repo.saveConnection({
+        connectorId: GOOGLE,
+        token: {
+          accessToken: tokens.accessToken,
+          refreshToken: tokens.refreshToken!,
+          expiresAt: now + tokens.expiresIn,
+        },
+        account: { email: email! },
+        grantedScopes: FEATURE_SCOPES.filter((s) => granted.includes(s)),
+        now,
+      }),
+    );
+  }
+
+  /** 토큰 폐기를 시도한다(5초 제한). 실패해도 예외를 던지지 않는다. 폐기했으면 true */
+  async revokeQuietly(token: string): Promise<boolean> {
+    try {
+      await this.api.revoke(token, AbortSignal.timeout(REVOKE_TIMEOUT_MS));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** 실제로 열린 포트의 127.0.0.1 콜백 주소 */
   redirectUri(): string {
     const address = this.adapterHost.httpAdapter.getHttpServer().address() as AddressInfo | null;
@@ -86,5 +161,17 @@ export class GoogleOAuthService implements OnModuleInit {
 
   private fallbackStatus(): ConnectorStatus {
     return this.repo.hasToken(GOOGLE) ? "CONNECTED" : "NOT_CONNECTED";
+  }
+}
+
+/** id_token(토큰 주소에서 TLS로 직접 받은 값)의 payload에서 이메일만 읽는다. 없으면 null */
+function emailOf(idToken: string | null): string | null {
+  const payload = idToken?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as { email?: unknown };
+    return typeof claims.email === "string" && claims.email.includes("@") ? claims.email : null;
+  } catch {
+    return null;
   }
 }
