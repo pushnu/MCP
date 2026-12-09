@@ -1,7 +1,27 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
-import { candidateAad, lastCheckAad, type CandidateEnvelope, type LastCheckEnvelope } from "./envelopes.js";
+import {
+  candidateAad,
+  eventAad,
+  lastCheckAad,
+  type CandidateEnvelope,
+  type EventEnvelope,
+  type LastCheckEnvelope,
+} from "./envelopes.js";
+
+/** 지워지지 않은 로컬 일정 한 건 (현재 값) */
+export interface EventRow {
+  publicId: string;
+  revision: number;
+  kind: string;
+  startUtc: number;
+  endUtc: number;
+  timeZone: string;
+  allDayStartOn: string | null;
+  allDayEndOn: string | null;
+  envelope: EventEnvelope;
+}
 
 /** API 상태 → DB 상태 (002: REGISTERED = applied 또는 linked_duplicate) */
 export const DB_STATUS: Record<string, string[]> = {
@@ -107,6 +127,63 @@ export class CandidateRepository {
       .prepare(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY c.created_at DESC, c.id DESC LIMIT ?`)
       .all(...params, limit) as RawRow[];
     return rows.map((r) => this.toRow(r));
+  }
+
+  /** 후보 하나. 없으면 null */
+  findOne(uuid: string): CandidateRow | null {
+    const r = this.db.conn.prepare(`${SELECT} WHERE c.public_id = ?`).get(uuid) as RawRow | undefined;
+    return r ? this.toRow(r) : null;
+  }
+
+  /** 검토 전(pending) 후보들. 충돌 목록의 제목·시각을 지금 값으로 읽을 때 쓴다. */
+  findPending(uuids: string[]): CandidateRow[] {
+    if (uuids.length === 0) return [];
+    const rows = this.db.conn
+      .prepare(`${SELECT} WHERE c.status = 'pending' AND c.public_id IN (SELECT value FROM json_each(?))`)
+      .all(JSON.stringify(uuids)) as RawRow[];
+    return rows.map((r) => this.toRow(r));
+  }
+
+  history(uuid: string): { revision: number; changedBy: "USER" | "SYSTEM"; changedAt: number }[] {
+    return this.db.conn
+      .prepare(
+        `SELECT h.revision, h.changed_by AS changedBy, h.changed_at AS changedAt
+           FROM event_candidate_history h JOIN event_candidates c ON c.id = h.candidate_id
+          WHERE c.public_id = ? ORDER BY h.revision`,
+      )
+      .all(uuid) as { revision: number; changedBy: "USER" | "SYSTEM"; changedAt: number }[];
+  }
+
+  /** 지워지지 않은 일정들의 현재 값. 지워졌거나 없으면 빠진다. */
+  activeEvents(uuids: string[]): EventRow[] {
+    if (uuids.length === 0) return [];
+    const rows = this.db.conn
+      .prepare(
+        `SELECT public_id, revision, kind, start_utc, end_utc, time_zone, all_day_start_on, all_day_end_on, payload_ciphertext
+           FROM calendar_events WHERE deleted_at IS NULL AND public_id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(uuids)) as {
+      public_id: string;
+      revision: number;
+      kind: string;
+      start_utc: number;
+      end_utc: number;
+      time_zone: string;
+      all_day_start_on: string | null;
+      all_day_end_on: string | null;
+      payload_ciphertext: Buffer;
+    }[];
+    return rows.map((r) => ({
+      publicId: r.public_id,
+      revision: r.revision,
+      kind: r.kind,
+      startUtc: r.start_utc,
+      endUtc: r.end_utc,
+      timeZone: r.time_zone,
+      allDayStartOn: r.all_day_start_on,
+      allDayEndOn: r.all_day_end_on,
+      envelope: this.crypto.openJson<EventEnvelope>(r.payload_ciphertext, eventAad(r.public_id, r.revision)),
+    }));
   }
 
   private toRow(r: RawRow): CandidateRow {

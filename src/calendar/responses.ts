@@ -32,3 +32,26 @@ export interface CandidateListResponse {
   items: CandidateItemResponse[];
   nextCursor: string | null;
 }
+
+export interface CandidateConflict {
+  eventId: string | null;
+  candidateId: string | null;
+  title: string;
+  start: string | null;
+  end: string | null;
+  overlapMinutes: number;
+}
+
+export interface CandidateDetailResponse extends Omit<CandidateItemResponse, "lastCheck"> {
+  description: string | null;
+  evidence: { blockId: string; quote: string }[];
+  externalUid: string | null;
+  diff: { field: string; before: string | boolean | null; after: string | boolean | null }[] | null;
+  lastCheck: {
+    verdict: string;
+    checkedAt: string;
+    duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
+    conflicts: CandidateConflict[];
+  } | null;
+  history: { revision: number; changedBy: "USER" | "SYSTEM"; changedAt: string }[];
+}
