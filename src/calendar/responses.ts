@@ -66,3 +66,31 @@ export interface UpdateCandidateResponse {
   invalidatedApprovals: string[];
   updatedAt: string;
 }
+
+/** H-02 로컬 일정 한 건 */
+export interface EventItemResponse {
+  eventId: string;
+  revision: number;
+  kind: CandidateKind;
+  title: string;
+  start: string;
+  end: string | null;
+  allDay: boolean;
+  timeZone: string;
+  location: string | null;
+  description: string | null;
+  origin: {
+    type: "CANDIDATE" | "MANUAL";
+    candidateId: string | null;
+    sourceId: string | null;
+    externalUid: string | null;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface EventListResponse {
+  items: EventItemResponse[];
+  calendarRevision: number;
+  nextCursor: string | null;
+}
