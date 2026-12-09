@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ApiError } from "../common/api-error.js";
 import { decodeCursor, encodeCursor } from "../common/cursor.js";
-import { toApiId } from "../common/ids.js";
+import { fromApiId, toApiId } from "../common/ids.js";
 import { CounterService } from "../core/counter.service.js";
 import { formatTimes, toIsoSeconds } from "./candidate.service.js";
 import type { CandidateKind } from "./dto/find-candidates.query.js";
@@ -20,6 +20,11 @@ export class EventService {
     @Inject(EventRepository) private readonly repo: EventRepository,
     @Inject(CounterService) private readonly counters: CounterService,
   ) {}
+
+  /** 지우지 않은 일정 하나(E-01·H-03·H-04). 없거나 지웠으면 null. ID 형식이 다르면 404 */
+  active(eventId: string): EventListRow | null {
+    return this.repo.findActive(fromApiId("EVT", eventId));
+  }
 
   /** H-02 로컬 일정 조회. 기간과 겹치는 일정을 시작 시각 순으로 준다. MCP list_calendar_events도 이 함수를 부른다. */
   find(q: FindEventsQuery): EventListResponse {

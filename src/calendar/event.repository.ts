@@ -87,6 +87,13 @@ export class EventRepository {
     return rows.map((r) => this.toRow(r));
   }
 
+  /** 지우지 않은 일정 하나. 없거나 지웠으면 null */
+  findActive(uuid: string): EventListRow | null {
+    const r = this.db.conn.prepare(`${SELECT} WHERE e.public_id = ? AND e.deleted_at IS NULL`).get(uuid) as
+      RawRow | undefined;
+    return r ? this.toRow(r) : null;
+  }
+
   /** 출처 항목에 연결된 일정: 항목의 linked_event_id 또는 그 항목의 후보에서 등록된 일정 (지운 일정 제외) */
   ofSourceItem(sourceItemId: number): CheckEvent[] {
     return this.checkEvents(
