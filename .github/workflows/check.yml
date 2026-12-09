@@ -34,3 +34,32 @@ jobs:
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
       - run: npm run check
+
+  # 설치 파일(NSIS)을 만들고, 그 안의 백엔드가 Electron 안의 Node로 켜지는지 확인한다(V-01).
+  package:
+    needs: [check, desktop]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      - run: npm run package:win
+        working-directory: desktop
+      - run: npm run smoke:package -- release/win-unpacked/roby.exe
+        working-directory: desktop
+      - uses: actions/upload-artifact@v4
+        with:
+          name: roby-windows-setup
+          path: desktop/release/RObY-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 7
