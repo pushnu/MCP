@@ -13,3 +13,12 @@ export interface ConnectorItemResponse {
 export interface ConnectorListResponse {
   items: ConnectorItemResponse[];
 }
+
+export interface ConnectResponse {
+  connectorId: string;
+  status: "CONNECTING";
+  authUrl: string;
+  state: string;
+  requestedScopes: string[];
+  expiresIn: number;
+}
