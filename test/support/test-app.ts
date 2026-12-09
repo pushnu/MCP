@@ -1,4 +1,4 @@
-import type { INestApplication, Type } from "@nestjs/common";
+import type { DynamicModule, INestApplication, Type } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -36,12 +36,18 @@ export interface TestApp {
 /**
  * 임시 폴더의 파일 DB에 001·002를 실행하고 main.ts와 같은 configureApp을 쓴다.
  * controllers: 이 시험에서만 쓰는 Controller (공통 동작 시험용)
+ * imports: 이 시험에서만 더하는 모듈 (가짜 AI 제공자처럼 전역으로 내보내는 것)
  */
-export async function createTestApp(options: { controllers?: Type[] } = {}): Promise<TestApp> {
+export async function createTestApp(
+  options: { controllers?: Type[]; imports?: (Type | DynamicModule)[] } = {},
+): Promise<TestApp> {
   const dir = mkdtempSync(join(tmpdir(), "roby-test-"));
   const clock = new FixedClock();
   const moduleRef = await Test.createTestingModule({
-    imports: [AppModule.forRoot({ dbPath: join(dir, "test.db"), sessionToken: TEST_TOKEN })],
+    imports: [
+      AppModule.forRoot({ dbPath: join(dir, "test.db"), sessionToken: TEST_TOKEN }),
+      ...(options.imports ?? []),
+    ],
     controllers: options.controllers ?? [],
   })
     .overrideProvider(Clock)
