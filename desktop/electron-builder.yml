@@ -1,0 +1,50 @@
+# RObY 설치 파일 만들기. 먼저 `npm run package:prepare`로 화면·Main을 빌드하고 백엔드를 build/backend에 모은다.
+appId: kr.roby.desktop
+productName: RObY
+executableName: roby
+copyright: RObY
+# 자동 업데이트·배포 서버는 쓰지 않는다(03-open-issues).
+publish: null
+directories:
+  output: release
+  buildResources: build-resources
+# 화면은 Vite가 묶었으므로 app.asar에는 빌드 결과만 넣는다. 의존성은 모두 devDependencies라 들어가지 않는다.
+files:
+  - package.json
+  - dist-electron/**
+  - "!dist-electron/**/*.test.js"
+  - dist-renderer/**
+npmRebuild: false
+# 백엔드(Nest + better-sqlite3)는 asar 밖 resources/backend에 둔다. Electron 안의 Node가 직접 읽는다.
+extraResources:
+  - from: build/backend
+    to: backend
+  # 기본 규칙은 node_modules 폴더를 빼므로 백엔드 의존성은 따로 넣는다.
+  - from: build/backend/node_modules
+    to: backend/node_modules
+electronFuses:
+  # 백엔드를 Electron 안의 Node로 띄우므로 RunAsNode는 켜 둔다(electron/launch.ts).
+  runAsNode: true
+  enableCookieEncryption: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  # 코드 서명 인증서가 아직 없다(03-open-issues V-01). 서명 없이 만든다.
+  signAndEditExecutable: false
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: RObY
+  artifactName: RObY-Setup-${version}.${ext}
+linux:
+  # 개발 PC·CI에서 실행을 확인하는 용도. 배포 대상은 Windows다.
+  target:
+    - target: dir
+      arch: [x64]
+  category: Office
