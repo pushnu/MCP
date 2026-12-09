@@ -54,6 +54,24 @@ API 명세 44개를 구현하려면 `src/db/migrations/001_local_vault_schema.sq
 | 7 | 시간·출처가 비슷할 뿐인 중복을 사용자가 직접 '같은 일정'으로 연결하는 기능을 API에 넣을 것인가? | 이번에는 넣지 않음 |
 | 8 | 큰 파일(20MB)이 DB 안에 쌓이면 DB 파일과 백업이 커진다. 파일 크기 제한을 더 낮출 것인가? | 파일당 20MB |
 
+## 5. 보충 (2026-12-09): 003_document_trash.sql
+
+데스크톱 화면의 '휴지통'([B-10](../api/B-10.md)·[B-11](../api/B-11.md))에 필요하다. 001·002는 고치지 않고 003으로 열 하나와 인덱스만 더한다.
+
+| 표 | 추가 | 필요한 이유 | API |
+| --- | --- | --- | --- |
+| documents | trashed_at INTEGER (초 단위 UTC, null이면 휴지통 밖) | 지우지 않고 숨겼다가 복원 | B-05, B-10, B-11 |
+| documents | ix_documents_trashed (trashed_at) | 휴지통 목록 | B-05 |
+
+일정 직접 작성([G-07](../api/G-07.md))은 새 열 없이 calendar_sources(kind `api`, source_key `manual`)를 쓴다.
+
+DB 담당과 확인할 것:
+
+| # | 질문 | 가정 |
+| --- | --- | --- |
+| 9 | 휴지통을 열 하나(trashed_at)로 두어도 되는가? 행을 다른 표로 옮기지 않는다 | 열 하나 |
+| 10 | 직접 쓴 일정의 출처 종류를 `api`로 두어도 되는가? CHECK에 `manual`이 없다 | `api` + source_key `manual` |
+
 ---
 
 [← 구현 계획 메인으로](../plan/README.md)

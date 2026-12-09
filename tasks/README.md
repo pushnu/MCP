@@ -27,6 +27,8 @@
 
 기반 작업(공통 코드, 마이그레이션, 전역 서비스, 시작·종료)은 **완료**(2026-12-03)다.
 
+`보충` 단계(B-09~B-11, G-07)는 데스크톱 화면을 만들며 빠진 것을 2026-12-09에 더한 기능이다.
+
 | ID | 기능 | 요청 | 모듈 | 단계 | 먼저 끝낼 것 | 상태 |
 | --- | --- | --- | --- | --- | --- | --- |
 | [A-01](A-01.md) | 앱 상태 조회 | `GET /api/system/status` | SystemModule | 1단계 | 기반 작업 | 완료 |
@@ -41,6 +43,9 @@
 | [B-06](B-06.md) | 보관 문서 상세 조회 | `GET /api/vault/documents/{documentId}` | DocumentVaultModule | 3단계 | [B-04 개인정보 파일 일괄 등록 (암호화)](B-04.md) | 완료 |
 | [B-07](B-07.md) | 보관 문서 새 버전 등록 | `POST /api/vault/documents/{documentId}/versions` | DocumentVaultModule | 3단계 | [B-06 보관 문서 상세 조회](B-06.md) | 완료 |
 | [B-08](B-08.md) | 보관 문서 삭제 | `DELETE /api/vault/documents/{documentId}` | DocumentVaultModule | 3단계 | [B-06 보관 문서 상세 조회](B-06.md) | 완료 |
+| [B-09](B-09.md) | 보관 문서 파일 받기 | `GET /api/vault/documents/{documentId}/file` | DocumentVaultModule | 보충 | [B-06 보관 문서 상세 조회](B-06.md) | 대기 |
+| [B-10](B-10.md) | 보관 문서 휴지통으로 옮기기 | `POST /api/vault/documents/{documentId}/trash` | DocumentVaultModule | 보충 | [B-08 보관 문서 삭제](B-08.md) | 대기 |
+| [B-11](B-11.md) | 보관 문서 휴지통에서 복원 | `POST /api/vault/documents/{documentId}/restore` | DocumentVaultModule | 보충 | [B-10 보관 문서 휴지통으로 옮기기](B-10.md) | 대기 |
 | [C-01](C-01.md) | 메일·공지 출처 등록 | `POST /api/sources` | SourceModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [C-02](C-02.md) | 출처 상세 조회 | `GET /api/sources/{sourceId}` | SourceModule | 1단계 | [C-01 메일·공지 출처 등록](C-01.md) | 완료 |
 | [C-03](C-03.md) | 외부 AI 전송 내용 미리보기 | `POST /api/sources/{sourceId}/analysis-preview` | AnalysisModule | 1단계 | [C-02 출처 상세 조회](C-02.md) | 완료 |
@@ -66,6 +71,7 @@
 | [G-04](G-04.md) | 일정 후보 상세 조회 | `GET /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-03 일정 후보 목록 조회](G-03.md) | 완료 |
 | [G-05](G-05.md) | 일정 후보 수정·제외 | `PATCH /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-04 일정 후보 상세 조회](G-04.md) | 완료 |
 | [G-06](G-06.md) | 일정 충돌·중복 확인 | `POST /api/event-candidates/checks` | CalendarModule | 1단계 | [G-05 일정 후보 수정·제외](G-05.md), [H-02 로컬 일정 조회](H-02.md) | 완료 |
+| [G-07](G-07.md) | 일정 후보 직접 만들기 | `POST /api/event-candidates` | CalendarModule | 보충 | [G-05 일정 후보 수정·제외](G-05.md) | 대기 |
 | [H-01](H-01.md) | 승인된 일정 등록 | `POST /api/calendar/events` | CalendarModule | 1단계 | [E-03 승인·거절 결정](E-03.md), [G-06 일정 충돌·중복 확인](G-06.md) | 완료 |
 | [H-02](H-02.md) | 로컬 일정 조회 | `GET /api/calendar/events` | CalendarModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [H-03](H-03.md) | 기존 일정 변경 | `PATCH /api/calendar/events/{eventId}` | CalendarModule | 1단계 | [E-03 승인·거절 결정](E-03.md), [H-02 로컬 일정 조회](H-02.md) | 완료 |
