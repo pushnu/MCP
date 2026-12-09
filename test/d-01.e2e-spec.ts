@@ -25,7 +25,7 @@ describe("D-01 서류 양식 목록 조회", () => {
   it("세션 토큰이 없으면 401", async () => {
     const res = await request(t.app.getHttpServer()).get(URL);
     expect(res.status).toBe(401);
-    expect(res.body.code).toBe("SESSION_INVALID");
+    expect(res.body.error.code).toBe("SESSION_INVALID");
   });
 
   it("잠금 중에도 200, 명세 예시와 같은 구조로 코드마다 최신 버전만 준다", async () => {
@@ -85,7 +85,7 @@ describe("D-01 서류 양식 목록 조회", () => {
   ])("%s는 400", async (_name, query) => {
     const res = await list(encodeURI(query));
     expect(res.status).toBe(400);
-    expect(res.body.code).toBe("VALIDATION_ERROR");
+    expect(res.body.error.code).toBe("VALIDATION_ERROR");
   });
 
   it("이전 버전 양식은 목록에 없지만 파일은 계속 읽을 수 있다 (그 양식으로 만든 초안용)", async () => {
