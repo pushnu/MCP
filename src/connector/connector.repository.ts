@@ -56,4 +56,31 @@ export class ConnectorRepository {
     if (!r?.account_ciphertext) return null;
     return this.crypto.openJson<AccountEnvelope>(r.account_ciphertext, accountAad(connectorId));
   }
+
+  /** 상태만 바꾼다. */
+  setStatus(connectorId: string, status: ConnectorStatus): void {
+    this.db.conn.prepare("UPDATE connectors SET status = ? WHERE connector_id = ?").run(status, connectorId);
+  }
+
+  /** 대기(CONNECTING)일 때만 상태를 바꾼다. 바꿨으면 true */
+  revertConnecting(connectorId: string, status: ConnectorStatus): boolean {
+    return (
+      this.db.conn
+        .prepare("UPDATE connectors SET status = ? WHERE connector_id = ? AND status = 'CONNECTING'")
+        .run(status, connectorId).changes === 1
+    );
+  }
+
+  /** 토큰 암호문이 있는지(열지 않는다) */
+  hasToken(connectorId: string): boolean {
+    const r = this.db.conn
+      .prepare("SELECT token_ciphertext IS NOT NULL AS has FROM connectors WHERE connector_id = ?")
+      .get(connectorId) as { has: number } | undefined;
+    return r?.has === 1;
+  }
+
+  /** 커넥터 하나(암호문은 열지 않는다) */
+  find(connectorId: string): ConnectorRow | null {
+    return this.all().find((c) => c.connectorId === connectorId) ?? null;
+  }
 }
