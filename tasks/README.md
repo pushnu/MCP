@@ -65,7 +65,7 @@
 | [G-03](G-03.md) | 일정 후보 목록 조회 | `GET /api/event-candidates` | CalendarModule | 1단계 | [C-04 요청 분석 실행](C-04.md) | 완료 |
 | [G-04](G-04.md) | 일정 후보 상세 조회 | `GET /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-03 일정 후보 목록 조회](G-03.md) | 완료 |
 | [G-05](G-05.md) | 일정 후보 수정·제외 | `PATCH /api/event-candidates/{candidateId}` | CalendarModule | 1단계 | [G-04 일정 후보 상세 조회](G-04.md) | 완료 |
-| [G-06](G-06.md) | 일정 충돌·중복 확인 | `POST /api/event-candidates/checks` | CalendarModule | 1단계 | [G-05 일정 후보 수정·제외](G-05.md), [H-02 로컬 일정 조회](H-02.md) | 대기 |
+| [G-06](G-06.md) | 일정 충돌·중복 확인 | `POST /api/event-candidates/checks` | CalendarModule | 1단계 | [G-05 일정 후보 수정·제외](G-05.md), [H-02 로컬 일정 조회](H-02.md) | 완료 |
 | [H-01](H-01.md) | 승인된 일정 등록 | `POST /api/calendar/events` | CalendarModule | 1단계 | [E-03 승인·거절 결정](E-03.md), [G-06 일정 충돌·중복 확인](G-06.md) | 대기 |
 | [H-02](H-02.md) | 로컬 일정 조회 | `GET /api/calendar/events` | CalendarModule | 1단계 | [A-03 보관함 잠금 해제](A-03.md) | 완료 |
 | [H-03](H-03.md) | 기존 일정 변경 | `PATCH /api/calendar/events/{eventId}` | CalendarModule | 1단계 | [E-03 승인·거절 결정](E-03.md), [H-02 로컬 일정 조회](H-02.md) | 대기 |
