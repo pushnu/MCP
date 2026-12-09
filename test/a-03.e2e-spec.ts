@@ -189,9 +189,12 @@ describe("A-03 보관함 잠금 해제", () => {
 
   it("wrapped_dek 내용이 바뀌면 형식은 맞으므로 401", async () => {
     await setupAndLock();
-    t.db.conn
-      .prepare("UPDATE vault_meta SET wrapped_dek = substr(wrapped_dek, 1, 40) || zeroblob(21) WHERE id = 1")
-      .run();
+    const { wrapped_dek: blob } = t.db.conn.prepare("SELECT wrapped_dek FROM vault_meta").get() as {
+      wrapped_dek: Buffer;
+    };
+    const changed = Buffer.from(blob);
+    changed[40] = changed[40]! ^ 1;
+    t.db.conn.prepare("UPDATE vault_meta SET wrapped_dek = ?").run(changed);
     expect((await unlock({ password: PASSWORD })).status).toBe(401);
   });
 
