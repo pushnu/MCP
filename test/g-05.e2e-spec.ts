@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import request from "supertest";
-import { candidateAad, type CandidateEnvelope } from "../src/calendar/envelopes.js";
+import { candidateAad, lastCheckAad, type CandidateEnvelope } from "../src/calendar/envelopes.js";
 import { FieldCrypto } from "../src/core/field-crypto.js";
 import { DEMO_MAIL, demoAiResult, startAnalysis, waitForAnalysis } from "./support/analysis.js";
 import { FakeAnalysisProvider, fakeAiModule } from "./support/fake-ai.js";
@@ -114,9 +114,22 @@ describe("G-05 일정 후보 수정·제외", () => {
 
   it("명세 예시와 같은 구조로 답하고, 이력을 남기고 검사 결과를 지운다", async () => {
     const d = await demo();
+    const check = t.app
+      .get(FieldCrypto)
+      .sealJson(
+        {
+          verdict: "OK",
+          checkedAt: t.clock.now(),
+          calendarRevision: 1,
+          candidateRevision: 1,
+          duplicates: [],
+          conflicts: [],
+        },
+        lastCheckAad(d.event.slice(4), 1),
+      );
     t.db.conn
-      .prepare("UPDATE event_candidates SET last_check_ciphertext = X'01' WHERE public_id = ?")
-      .run(d.event.slice(4));
+      .prepare("UPDATE event_candidates SET last_check_ciphertext = ? WHERE public_id = ?")
+      .run(check, d.event.slice(4));
     t.clock.value += 300;
     const res = await patch(d.event, { revision: 1, title: "직무교육 (예시교육원)", location: "예시교육원 3층" });
     expect(res.status).toBe(200);
