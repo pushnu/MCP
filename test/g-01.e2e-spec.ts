@@ -233,15 +233,12 @@ describe("G-01 ICS 일정 수집", () => {
     const text = ics([{ uid: "a" }]);
     const first = await upload(text);
     const id = first.body.candidateIds[0] as string;
-    const patched = await http()
-      .patch(`/api/event-candidates/${id}`)
-      .set(AUTH)
-      .send({
-        revision: 1,
-        start: "2027-01-10T15:00:00+09:00",
-        end: "2027-01-10T17:00:00+09:00",
-        timeZone: "Asia/Seoul",
-      });
+    const patched = await http().patch(`/api/event-candidates/${id}`).set(AUTH).send({
+      revision: 1,
+      start: "2027-01-10T15:00:00+09:00",
+      end: "2027-01-10T17:00:00+09:00",
+      timeZone: "Asia/Seoul",
+    });
     expect(patched.status).toBe(200);
     const again = await upload(text);
     expect(again.body).toMatchObject({ createdCandidates: 0, updatedCandidates: 0, skippedDuplicates: 1 });
