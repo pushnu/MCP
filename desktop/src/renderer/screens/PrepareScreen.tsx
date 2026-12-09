@@ -363,7 +363,6 @@ function Item({
   );
 }
 
-const EMPTY_REASON: Record<string, string> = { NOT_IN_APPROVAL: "승인에 넣지 않은 칸" };
 const MISSING_TYPE: Record<string, string> = { INPUT: "입력", ATTACHMENT: "첨부" };
 
 /** D-04 초안 보기와 D-05 내보내기. 내보낸 사본은 보관함 밖 평문이라 한 번 더 확인한다. */
@@ -455,10 +454,16 @@ function DraftCard({ draftId, templateName }: { draftId: string; templateName: s
             {draft.emptyFields.map((f) => (
               <div className="kv" key={f.fieldKey}>
                 <span className="kv-key">{f.label}</span>
-                <span className="kv-value row-sub">비어 있음 · {EMPTY_REASON[f.reason] ?? f.reason}</span>
+                <span className="kv-value row-sub">비어 있음 · 내보낸 파일에 직접 적어 주세요</span>
               </div>
             ))}
           </div>
+          {draft.emptyFields.length > 0 && (
+            <p className="card-desc">
+              승인에 넣지 않은 칸과 작성일처럼 양식에만 있는 빈 칸은 초안에 넣지 않았어요. 제출하는 날 내보낸 파일에서
+              직접 채워 주세요.
+            </p>
+          )}
           {draft.missing.length > 0 && (
             <>
               <div className="divider" />
