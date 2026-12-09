@@ -1,3 +1,4 @@
+import { formatStamp } from "./time";
 import type { AuditLogItem } from "../api/types";
 
 /** I-03 action을 화면 문구로. 목록에 없는 action은 코드를 그대로 보여준다. */
@@ -126,4 +127,27 @@ const PREP_STATUS: Record<string, string> = {
 /** D-02·D-04 상태 이름 */
 export function prepStatusLabel(status: string): string {
   return PREP_STATUS[status] ?? status;
+}
+
+const DIFF_FIELDS: Record<string, string> = {
+  title: "제목",
+  start: "시작",
+  end: "종료",
+  allDay: "종일",
+  timeZone: "시간대",
+  location: "장소",
+  description: "설명",
+};
+
+/** G-04 diff 필드 이름 */
+export function diffFieldLabel(field: string): string {
+  return DIFF_FIELDS[field] ?? field;
+}
+
+/** G-04 diff 값. 시각은 한국 시간으로, 없으면 '없음' */
+export function diffValue(field: string, value: string | boolean | null): string {
+  if (value === null || value === "") return "없음";
+  if (typeof value === "boolean") return value ? "예" : "아니오";
+  if ((field === "start" || field === "end") && value.includes("T")) return formatStamp(value);
+  return value;
 }

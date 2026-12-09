@@ -19,11 +19,13 @@ import type {
   DecisionResponse,
   DocumentList,
   DraftDetail,
+  EventItem,
   EventList,
   IcsImportResponse,
   NotificationList,
   PreparationResponse,
   TemplateItem,
+  UpdateEventResponse,
   UpdateNotificationResponse,
   ImportMailResponse,
   ImportResponse,
@@ -221,7 +223,7 @@ export const updateNotification = (notificationId: string, status: "UNREAD" | "R
 
 // E. 승인 (신뢰 화면에서만 부른다)
 export const createApproval = (body: {
-  actionType: "DOCUMENT_DRAFT" | "CALENDAR_CREATE" | "CALENDAR_DELETE";
+  actionType: "DOCUMENT_DRAFT" | "CALENDAR_CREATE" | "CALENDAR_UPDATE" | "CALENDAR_DELETE";
   purpose: string;
   analysisId?: string | null;
   target: Record<string, unknown>;
@@ -234,6 +236,26 @@ export const listEvents = (start: string, end: string, cursor?: string) =>
   call<EventList>("GET", "/calendar/events", { query: { start, end, cursor, limit: 100 } });
 export const createEvents = (approvalId: string, operationId: string) =>
   call<CreateEventsResponse>("POST", "/calendar/events", { body: { approvalId, operationId } });
+export const updateEvent = (eventId: string, approvalId: string, operationId: string) =>
+  call<UpdateEventResponse>("PATCH", `/calendar/events/${seg(eventId)}`, { body: { approvalId, operationId } });
+/**
+ * 일정 하나를 ID로 찾는다. 하나만 읽는 API가 없어 H-02를 around 앞뒤 이틀, 없으면 반년씩 넓혀 찾는다.
+ * 변경·취소 후보로 승인을 만들 때 대상 일정의 지금 버전이 필요하다.
+ */
+export async function findEvent(eventId: string, around: string | null): Promise<EventItem | null> {
+  const day = 24 * 60 * 60 * 1000;
+  const base = around === null ? Date.now() : Date.parse(around.length === 10 ? `${around}T00:00:00+09:00` : around);
+  for (const span of [2 * day, 182 * day]) {
+    let cursor: string | undefined;
+    do {
+      const r = await listEvents(new Date(base - span).toISOString(), new Date(base + span).toISOString(), cursor);
+      const hit = r.items.find((e) => e.eventId === eventId);
+      if (hit !== undefined) return hit;
+      cursor = r.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+  }
+  return null;
+}
 export const deleteEvent = (eventId: string, approvalId: string, operationId: string) =>
   call<unknown>("DELETE", `/calendar/events/${seg(eventId)}`, { body: { approvalId, operationId } });
 

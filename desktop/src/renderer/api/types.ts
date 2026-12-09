@@ -158,6 +158,10 @@ export interface CandidateConflict {
 /** G-04 */
 export interface CandidateDetail extends Omit<CandidateItem, "lastCheck"> {
   description: string | null;
+  /** UPDATE·CANCEL 후보의 대상 일정 */
+  relatedEventId: string | null;
+  /** UPDATE 후보의 변경 전후 */
+  diff: { field: string; before: string | boolean | null; after: string | boolean | null }[] | null;
   evidence: { blockId: string; quote: string }[];
   lastCheck: {
     verdict: string;
@@ -496,4 +500,14 @@ export interface UpdateNotificationResponse {
   status: "UNREAD" | "READ";
   readAt: string | null;
   unreadCount: number;
+}
+
+/** H-03 */
+export interface UpdateEventResponse {
+  eventId: string;
+  revision: number;
+  changedFields: string[];
+  fromCandidateId: string | null;
+  calendarRevision: number;
+  updatedAt: string;
 }

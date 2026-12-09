@@ -7,8 +7,8 @@ interface Props {
   form: ScheduleForm;
   onChange: (form: ScheduleForm) => void;
   disabled?: boolean;
-  /** 카드 아래 버튼 줄. */
-  actions: ReactNode;
+  /** 카드 아래 버튼 줄. 없으면 두지 않는다(창 아래 버튼을 쓰는 경우). */
+  actions?: ReactNode;
   /** 버튼 줄을 카드 맨 아래에 붙인다(직접 작성 화면). */
   stretch?: boolean;
   children?: ReactNode;
@@ -109,8 +109,12 @@ export function ScheduleFormCard({
         </label>
       </fieldset>
       {stretch && <div style={{ flex: "1 1 auto" }} />}
-      <div className="divider" />
-      <div className="form-actions">{actions}</div>
+      {actions != null && (
+        <>
+          <div className="divider" />
+          <div className="form-actions">{actions}</div>
+        </>
+      )}
     </div>
   );
 }
