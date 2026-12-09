@@ -5,7 +5,11 @@ import { FieldCrypto } from "../core/field-crypto.js";
 import type { SplitBlock } from "./block-splitter.js";
 import type { ExtractedAttachment } from "./text-extractor.js";
 
-export type SourceType = "MAIL_TEXT" | "MAIL_FILE" | "NOTICE_TEXT" | "NOTICE_FILE" | "MAIL_GMAIL";
+export type SourceType =
+  "MAIL_TEXT" | "MAIL_FILE" | "NOTICE_TEXT" | "NOTICE_FILE" | "MAIL_GMAIL" | "ICS" | "GOOGLE_CALENDAR";
+
+/** 일정 수집(G-01·G-02) 내부용 출처. 출처 API로는 보이지 않는다. */
+export const INTERNAL_SOURCE_TYPES: readonly SourceType[] = ["ICS", "GOOGLE_CALENDAR"];
 
 /** sources.metadata_ciphertext 안의 봉투 */
 export interface SourceEnvelope {
@@ -15,6 +19,23 @@ export interface SourceEnvelope {
   /** 파일로 받았으면 파일 이름과 형식 */
   fileName: string | null;
   mimeType: string | null;
+  /** MAIL_GMAIL만 (F-06) */
+  gmail?: { messageId: string; threadId: string } | null;
+}
+
+export interface SourceBlockRow {
+  blockKey: string;
+  ordinal: number;
+  role: string;
+  text: string;
+}
+
+export interface SourceAttachmentRow {
+  publicId: string;
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  imported: boolean;
 }
 
 export interface SourceRecord {
@@ -61,6 +82,67 @@ export class SourceRepository {
     @Inject(Db) private readonly db: Db,
     @Inject(FieldCrypto) private readonly crypto: FieldCrypto,
   ) {}
+
+  /** public_id로 출처 하나. 없으면 null */
+  findByPublicId(publicId: string): SourceRecord | null {
+    const row = this.db.conn
+      .prepare(
+        `SELECT s.id, s.public_id, s.source_type, s.metadata_ciphertext, s.content_hmac, s.created_at,
+                (SELECT count(*) FROM source_blocks b WHERE b.source_id = s.id) AS block_count
+           FROM sources s WHERE s.public_id = ?`,
+      )
+      .get(publicId) as SourceRaw | undefined;
+    return row ? this.toRecord(row) : null;
+  }
+
+  /** 블록을 ordinal 순으로 복호화한다. 다른 블록의 암호문을 옮겨 붙이면 AAD가 달라 422 */
+  findBlocks(source: SourceRecord): SourceBlockRow[] {
+    const rows = this.db.conn
+      .prepare(
+        "SELECT block_key, ordinal, role, text_ciphertext FROM source_blocks WHERE source_id = ? ORDER BY ordinal",
+      )
+      .all(source.id) as { block_key: string; ordinal: number; role: string; text_ciphertext: Buffer }[];
+    return rows.map((r) => ({
+      blockKey: r.block_key,
+      ordinal: r.ordinal,
+      role: r.role,
+      text: this.crypto.open(r.text_ciphertext, blockAad(source.publicId, r.block_key)).toString("utf8"),
+    }));
+  }
+
+  /** 첨부 목록(등록 순). 내용은 읽지 않는다. */
+  findAttachments(sourceId: number): SourceAttachmentRow[] {
+    const rows = this.db.conn
+      .prepare(
+        `SELECT public_id, metadata_ciphertext, size_bytes, content_ciphertext IS NOT NULL AS imported
+           FROM source_attachments WHERE source_id = ? ORDER BY id`,
+      )
+      .all(sourceId) as { public_id: string; metadata_ciphertext: Buffer; size_bytes: number; imported: number }[];
+    return rows.map((r) => {
+      const meta = this.crypto.openJson<{ fileName: string; mimeType: string }>(
+        r.metadata_ciphertext,
+        attachmentAad(r.public_id),
+      );
+      return {
+        publicId: r.public_id,
+        fileName: meta.fileName,
+        mimeType: meta.mimeType,
+        sizeBytes: r.size_bytes,
+        imported: r.imported === 1,
+      };
+    });
+  }
+
+  /**
+   * 이 출처로 만든 분석의 public_id(만든 순).
+   * AnalysisModule(C-04)이 생기면 Service 호출로 바꾼다. 그 모듈이 SourceModule을 쓰므로 고리가 생기면 이대로 둔다.
+   */
+  findAnalysisIds(sourceId: number): string[] {
+    const rows = this.db.conn
+      .prepare("SELECT public_id FROM analyses WHERE source_id = ? ORDER BY created_at, id")
+      .all(sourceId) as { public_id: string }[];
+    return rows.map((r) => r.public_id);
+  }
 
   /** 본문 HMAC이 같은 출처. 없으면 null */
   findByContentHmac(hmac: Buffer): SourceRecord | null {

@@ -1,14 +1,20 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { ApiError } from "../common/api-error.js";
-import { toApiId } from "../common/ids.js";
+import { fromApiId, toApiId } from "../common/ids.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
 import { FieldCrypto } from "../core/field-crypto.js";
 import { cleanFileName } from "../document-vault/file-type.js";
 import { normalizeText, splitBlocks } from "./block-splitter.js";
 import type { CreateSourceDto } from "./dto/create-source.dto.js";
-import type { CreateSourceResponse } from "./responses.js";
-import { SourceRepository, type SourceEnvelope, type SourceRecord, type SourceType } from "./source.repository.js";
+import type { CreateSourceResponse, SourceDetailResponse } from "./responses.js";
+import {
+  INTERNAL_SOURCE_TYPES,
+  SourceRepository,
+  type SourceEnvelope,
+  type SourceRecord,
+  type SourceType,
+} from "./source.repository.js";
 import { detectSourceFileType, extractText, SOURCE_MIME_TYPES, type ExtractedAttachment } from "./text-extractor.js";
 
 /** 출처 본문의 최대 글자 수 */
@@ -36,6 +42,21 @@ const badRequest = (message: string, fields?: string[]): ApiError =>
   new ApiError(400, "VALIDATION_ERROR", message, fields ? { fields } : undefined);
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
+
+/**
+ * 저장한 보낸 사람 글을 {name, email}로 나눈다.
+ * "이름 <주소>", 주소만, 이름만을 받는다. 나눌 수 없으면 글 전체를 이름으로 본다.
+ */
+export function parseSender(raw: string | null): { name: string | null; email: string | null } | null {
+  if (raw === null) return null;
+  const angle = /^(.*?)\s*<([^<>\s]+@[^<>\s]+)>$/.exec(raw);
+  if (angle) {
+    const name = angle[1]!.replace(/^"(.*)"$/, "$1").trim();
+    return { name: name === "" ? null : name, email: angle[2]! };
+  }
+  if (/^[^\s@<>]+@[^\s@<>]+$/.test(raw)) return { name: null, email: raw };
+  return { name: raw, email: null };
+}
 
 /** 문자 수는 코드 포인트로 센다. 검증기(@Length)와 같은 기준이다. */
 const charCount = (text: string): number => Array.from(text).length;
@@ -88,6 +109,33 @@ export class SourceService {
       blockCount: source.blockCount,
       contentHash: `hmac:${source.contentHmac.toString("hex")}`,
       alreadyExists,
+      createdAt: toIsoSeconds(source.createdAt),
+    };
+  }
+
+  /** C-02 출처 상세 조회. 일정 수집 내부용 출처(ICS·GOOGLE_CALENDAR)는 404 */
+  get(sourceId: string): SourceDetailResponse {
+    const source = this.repo.findByPublicId(fromApiId("SRC", sourceId));
+    if (!source || INTERNAL_SOURCE_TYPES.includes(source.sourceType))
+      throw new ApiError(404, "NOT_FOUND", "출처를 찾을 수 없습니다.");
+    const e = source.envelope;
+    return {
+      sourceId: toApiId("SRC", source.publicId),
+      sourceType: source.sourceType,
+      title: e.title,
+      sender: parseSender(e.sender),
+      receivedAt: e.receivedAt,
+      blocks: this.repo.findBlocks(source).map((b) => ({ blockId: b.blockKey, order: b.ordinal, text: b.text })),
+      attachments: this.repo.findAttachments(source.id).map((a) => ({
+        attachmentId: toApiId("ATT", a.publicId),
+        fileName: a.fileName,
+        mimeType: a.mimeType,
+        sizeBytes: a.sizeBytes,
+        imported: a.imported,
+      })),
+      gmail: source.sourceType === "MAIL_GMAIL" ? (e.gmail ?? null) : null,
+      contentHash: `hmac:${source.contentHmac.toString("hex")}`,
+      analysisIds: this.repo.findAnalysisIds(source.id).map((id) => toApiId("ANL", id)),
       createdAt: toIsoSeconds(source.createdAt),
     };
   }
