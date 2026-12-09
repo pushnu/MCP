@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Inject, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { CandidateQuery } from "./dto/candidate.query.js";
 import { ExecuteCalendarDto } from "./dto/execute-calendar.dto.js";
 import { FindEventsQuery } from "./dto/find-events.query.js";
 import { EventExecutionService } from "./event-execution.service.js";
 import { EventService } from "./event.service.js";
-import type { CreateEventsResponse, EventListResponse } from "./responses.js";
+import type { CreateEventsResponse, EventListResponse, UpdateEventResponse } from "./responses.js";
 
 @Controller()
 export class EventController {
@@ -30,5 +30,15 @@ export class EventController {
     const outcome = this.executions.createFromApproval(dto);
     res.status(outcome.status);
     return outcome.body;
+  }
+
+  /** H-03 승인된 일정 수정. 같은 operationId 재요청도 200 */
+  @Patch("calendar/events/:eventId")
+  update(
+    @Param("eventId") eventId: string,
+    @Body() dto: ExecuteCalendarDto,
+    @Query() _query: CandidateQuery,
+  ): UpdateEventResponse & { alreadyProcessed: boolean } {
+    return this.executions.updateFromApproval(eventId, dto).body;
   }
 }

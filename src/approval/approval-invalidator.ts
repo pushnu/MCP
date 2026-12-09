@@ -12,8 +12,11 @@ export type ResourceType = "PROFILE_FIELD" | "DOCUMENT" | "TEMPLATE" | "CANDIDAT
 export class ApprovalInvalidator {
   constructor(@Inject(Db) private readonly db: Db) {}
 
-  /** id: approval_resources.resource_id에 저장한 값. 무효가 된 승인 ID(APR_…) 목록을 돌려준다. */
-  invalidate(type: ResourceType, id: string, reason: string = `${type}_CHANGED`): string[] {
+  /**
+   * id: approval_resources.resource_id에 저장한 값. 무효가 된 승인 ID(APR_…) 목록을 돌려준다.
+   * exceptApprovalId: 지금 실행 중인 승인(APR_…)은 빼고 무효로 한다(H-03·H-04).
+   */
+  invalidate(type: ResourceType, id: string, reason: string = `${type}_CHANGED`, exceptApprovalId?: string): string[] {
     const c = this.db.conn;
     if (!c.inTransaction) throw new Error("ApprovalInvalidator.invalidate must run inside Db.tx");
     const rows = c
@@ -23,8 +26,9 @@ export class ApprovalInvalidator {
           WHERE r.resource_type = ? AND r.resource_id = ? AND a.status IN ('PENDING', 'APPROVED')`,
       )
       .all(type, id) as { id: number; public_id: string }[];
+    const targets = rows.filter((row) => toApiId("APR", row.public_id) !== exceptApprovalId);
     const update = c.prepare(`UPDATE approvals SET status = 'INVALIDATED', invalidated_reason = ? WHERE id = ?`);
-    for (const row of rows) update.run(reason, row.id);
-    return rows.map((row) => toApiId("APR", row.public_id));
+    for (const row of targets) update.run(reason, row.id);
+    return targets.map((row) => toApiId("APR", row.public_id));
   }
 }

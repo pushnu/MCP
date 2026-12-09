@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
-import type { CalendarCreateScope } from "../approval/approval-scope.js";
+import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
+import type { CalendarCreateScope, CalendarUpdateScope } from "../approval/approval-scope.js";
 import { AuditService } from "../audit/audit.service.js";
 import { ApiError } from "../common/api-error.js";
 import { fromApiId, toApiId } from "../common/ids.js";
@@ -9,8 +10,17 @@ import { CounterService } from "../core/counter.service.js";
 import { ExecutionService, type ExecutionOutcome } from "../core/execution.service.js";
 import { CalendarCheckService } from "./calendar-check.service.js";
 import { CandidateRepository, type CheckCandidate } from "./candidate.repository.js";
-import { EventRepository } from "./event.repository.js";
-import type { CreateEventResult, CreateEventsResponse } from "./responses.js";
+import { toIsoSeconds } from "./candidate.service.js";
+import { EventRepository, type EventListRow } from "./event.repository.js";
+import { toEventItem } from "./event.service.js";
+import type {
+  CreateEventResult,
+  CreateEventsResponse,
+  EventField,
+  EventItemResponse,
+  UpdateEventResponse,
+} from "./responses.js";
+import { toDbTime } from "./time.js";
 
 /** 성공으로 세는 결과(③의 연결도 성공이다). 하나도 없으면 전부 되돌린다. */
 const SUCCESS = new Set<CreateEventResult["status"]>(["CREATED", "ALREADY_REGISTERED"]);
@@ -29,6 +39,7 @@ export class EventExecutionService {
     @Inject(CounterService) private readonly counters: CounterService,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(Clock) private readonly clock: Clock,
+    @Inject(ApprovalInvalidator) private readonly invalidator: ApprovalInvalidator,
   ) {}
 
   /**
@@ -50,19 +61,141 @@ export class EventExecutionService {
         },
       );
     } catch (e) {
-      if (e instanceof ApiError && e.getStatus() !== 404) {
-        this.audit.write({
-          actor: "USER",
-          channel: "HTTP",
-          action: "EVENT_CREATED",
-          result: e.getStatus() === 409 ? "FAILED" : "BLOCKED",
-          reasonCode: e.code,
-          approvalId,
-          operationId: cmd.operationId,
-        });
-      }
+      this.auditFailure("EVENT_CREATED", e, approvalId, cmd.operationId);
       throw e;
     }
+  }
+
+  /**
+   * H-03 승인된 일정 수정. 바꿀 값은 승인에 고정한 scope.after만 쓴다.
+   * verify: 일정·후보 버전 확인. run: 이력 저장 → revision+1로 갱신 → 충돌 재검사 → 후보 반영 → 다른 승인 무효화
+   */
+  updateFromApproval(
+    eventId: string,
+    cmd: { approvalId: string; operationId: string },
+  ): ExecutionOutcome<UpdateEventResponse & { alreadyProcessed: boolean }> {
+    const approvalId = toApiId("APR", fromApiId("APR", cmd.approvalId));
+    const targetId = toApiId("EVT", fromApiId("EVT", eventId));
+    try {
+      return this.execution.execute<CalendarUpdateScope, UpdateEventResponse>(
+        {
+          approvalId: fromApiId("APR", cmd.approvalId),
+          operationId: cmd.operationId,
+          actionType: "CALENDAR_UPDATE",
+          targetId,
+        },
+        {
+          verify: (scope) => {
+            this.verifyUpdate(scope);
+          },
+          run: (scope) => this.runUpdate(approvalId, cmd.operationId, scope),
+        },
+      );
+    } catch (e) {
+      this.auditFailure("EVENT_UPDATED", e, approvalId, cmd.operationId, targetId);
+      throw e;
+    }
+  }
+
+  /** 일정이 그대로이고, 후보에서 왔으면 후보도 승인 때 그대로인지 확인한다. 반영할 후보를 돌려준다. */
+  private verifyUpdate(scope: CalendarUpdateScope): { event: EventListRow; candidate: CheckCandidate | null } {
+    const event = this.events.findActive(fromApiId("EVT", scope.eventId));
+    if (!event) throw new ApiError(404, "NOT_FOUND", "일정을 찾을 수 없습니다.");
+    if (event.revision !== scope.eventRevision) throw staleRevision();
+    if (scope.fromCandidateId === null) return { event, candidate: null };
+    const c = this.checks.records([scope.fromCandidateId])[0];
+    if (
+      !c ||
+      c.status !== "pending" ||
+      c.changeType !== "UPDATE" ||
+      c.revision !== scope.candidateRevision ||
+      c.targetEventId !== event.id ||
+      !this.checks.isLatestVersion(c)
+    ) {
+      throw staleRevision();
+    }
+    return { event, candidate: c };
+  }
+
+  private runUpdate(
+    approvalId: string,
+    operationId: string,
+    scope: CalendarUpdateScope,
+  ): ExecutionOutcome<UpdateEventResponse> {
+    const { event, candidate } = this.verifyUpdate(scope);
+    const now = this.clock.now();
+    const a = scope.after;
+    const time = toDbTime({ kind: a.kind, allDay: a.allDay, start: a.start, end: a.end, timeZone: a.timeZone });
+    if (time.startUtc === null || time.endUtc === null || time.timeZone === null) throw staleRevision();
+
+    this.events.saveRevision(event, candidate?.id ?? null, now);
+    const updated = this.events.update({
+      id: event.id,
+      publicId: event.publicId,
+      revision: event.revision,
+      kind: a.kind,
+      envelope: { title: a.title, location: a.location, description: a.description },
+      time,
+      now,
+    });
+    if (!updated) throw staleRevision();
+
+    const conflicts = a.kind === "EVENT" ? this.checks.eventConflicts(time.startUtc, time.endUtc, [event.id]) : [];
+    if (conflicts.length > 0 && !scope.allowConflict) {
+      throw new ApiError(409, "CALENDAR_CONFLICT", "바꾼 시간이 다른 일정과 겹쳐 반영하지 않았습니다.");
+    }
+    if (candidate) {
+      this.candidates.markRegistered(candidate, "applied", event.id, now);
+      this.invalidator.invalidate("CANDIDATE", scope.fromCandidateId!, "CANDIDATE_CHANGED", approvalId);
+    }
+    this.invalidator.invalidate("EVENT", scope.eventId, "EVENT_CHANGED", approvalId);
+    const calendarRevision = this.counters.bump("calendar");
+
+    const after = this.events.findActive(event.publicId)!;
+    const diff = changedValues(toEventItem(event), toEventItem(after));
+    this.audit.write({
+      actor: "USER",
+      channel: "HTTP",
+      action: "EVENT_UPDATED",
+      result: "SUCCEEDED",
+      approvalId,
+      operationId,
+      targetType: "EVENT",
+      targetId: scope.eventId,
+    });
+    return {
+      status: 200,
+      body: {
+        eventId: scope.eventId,
+        revision: after.revision,
+        ...diff,
+        conflicts,
+        fromCandidateId: candidate ? scope.fromCandidateId : null,
+        calendarRevision,
+        updatedAt: toIsoSeconds(now),
+      },
+    };
+  }
+
+  /** 실패·차단을 트랜잭션 밖에서 남긴다. 404는 남기지 않는다. */
+  private auditFailure(
+    action: "EVENT_CREATED" | "EVENT_UPDATED" | "EVENT_DELETED",
+    e: unknown,
+    approvalId: string,
+    operationId: string,
+    targetId?: string,
+  ): void {
+    if (!(e instanceof ApiError) || e.getStatus() === 404) return;
+    this.audit.write({
+      actor: "USER",
+      channel: "HTTP",
+      action,
+      result: e.getStatus() === 409 ? "FAILED" : "BLOCKED",
+      reasonCode: e.code,
+      approvalId,
+      operationId,
+      ...(targetId === undefined ? {} : { targetType: "EVENT" as const, targetId }),
+    });
   }
 
   private runCreate(
@@ -187,6 +320,21 @@ export class EventExecutionService {
     });
     return out("CREATED", eventId, null, { acknowledged: check.conflicts.length > 0 });
   }
+}
+
+const EVENT_FIELDS: EventField[] = ["title", "kind", "start", "end", "allDay", "timeZone", "location", "description"];
+
+const staleRevision = () =>
+  new ApiError(409, "STALE_REVISION", "승인 이후 일정이 바뀌었습니다. 변경 내용을 다시 확인해 주세요.");
+
+/** 바뀐 필드와 그 필드의 전후 값 */
+function changedValues(
+  before: EventItemResponse,
+  after: EventItemResponse,
+): Pick<UpdateEventResponse, "changedFields" | "before" | "after"> {
+  const changedFields = EVENT_FIELDS.filter((f) => before[f] !== after[f]);
+  const pick = (v: EventItemResponse) => Object.fromEntries(changedFields.map((f) => [f, v[f]]));
+  return { changedFields, before: pick(before), after: pick(after) };
 }
 
 /** 받침이 있으면 "과", 없으면 "와". 한글이 아니면 "과(와)" */
