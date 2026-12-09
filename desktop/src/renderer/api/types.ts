@@ -471,3 +471,29 @@ export interface DraftDetail {
   exports: { fileName: string; exportedAt: string }[];
   createdAt: string;
 }
+
+/** I-01 */
+export interface NotificationItem {
+  notificationId: string;
+  type: string;
+  title: string;
+  message: string | null;
+  target: { type: string; id: string | null; analysisId: string | null } | null;
+  dueAt: string | null;
+  status: "UNREAD" | "READ";
+  createdAt: string;
+}
+
+export interface NotificationList {
+  items: NotificationItem[];
+  unreadCount: number;
+  nextCursor: string | null;
+}
+
+/** I-02 */
+export interface UpdateNotificationResponse {
+  notificationId: string;
+  status: "UNREAD" | "READ";
+  readAt: string | null;
+  unreadCount: number;
+}

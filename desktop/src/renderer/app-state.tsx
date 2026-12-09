@@ -12,9 +12,10 @@ export type Route =
   | { name: "files" }
   | { name: "trash" }
   | { name: "history" }
+  | { name: "notifications" }
   | { name: "settings" };
 
-export type MenuKey = "work" | "schedule" | "files" | "history" | "settings";
+export type MenuKey = "work" | "schedule" | "files" | "history" | "notifications" | "settings";
 
 export function menuOf(route: Route): MenuKey {
   switch (route.name) {
@@ -30,6 +31,8 @@ export function menuOf(route: Route): MenuKey {
       return "files";
     case "history":
       return "history";
+    case "notifications":
+      return "notifications";
     case "settings":
       return "settings";
   }
@@ -67,6 +70,9 @@ export interface AppState {
   markSaved(candidateId: string): void;
   mail: MailState;
   setMail(update: (prev: MailState) => MailState): void;
+  /** 읽지 않은 알림 수(I-01·I-02 응답의 unreadCount). 사이드바에 보여준다. */
+  unreadCount: number;
+  setUnreadCount(count: number): void;
   /** 보관함을 잠그고 잠금 해제 화면으로 간다. */
   locked(): void;
 }
