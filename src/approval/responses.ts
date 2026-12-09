@@ -14,3 +14,29 @@ export interface ApprovalResponse {
   expiresAt: string;
   createdAt: string;
 }
+
+/** E-02 승인 상세 조회 */
+export interface ApprovalDetailResponse {
+  approvalId: string;
+  actionType: ApprovalActionType;
+  status: ApprovalStatus;
+  purpose: string;
+  summary: ApprovalSummary;
+  frozenScope: FrozenScope;
+  scopeHash: string;
+  decidedAt: string | null;
+  expiresAt: string;
+  executions: { operationId: string; result: string; executedAt: string }[];
+  invalidatedReason: string | null;
+}
+
+/** approval_resources로 만든 고정 범위 */
+export type FrozenScope =
+  | {
+      profileFields: { profileFieldId: string; revision: number }[];
+      templateId: string | null;
+      templateVersion: number | null;
+      documents?: { documentId: string; version: number }[];
+    }
+  | { candidates: { candidateId: string; revision: number }[] }
+  | { eventId: string; eventRevision: number; candidateId?: string; candidateRevision?: number };
