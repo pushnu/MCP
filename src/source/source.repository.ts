@@ -178,6 +178,13 @@ export class SourceRepository {
   }
 
   /** 본문 HMAC이 같은 출처. 없으면 null */
+  /** 외부 ID(Gmail 메일 ID)의 HMAC으로 찾은 출처의 public_id. 없으면 null */
+  publicIdByExternalHmac(hmac: Buffer): string | null {
+    const r = this.db.conn.prepare("SELECT public_id FROM sources WHERE external_id_hmac = ?").get(hmac) as
+      { public_id: string } | undefined;
+    return r?.public_id ?? null;
+  }
+
   findByContentHmac(hmac: Buffer): SourceRecord | null {
     const row = this.db.conn
       .prepare(
