@@ -24,4 +24,24 @@ export abstract class GoogleAuthApi {
 
   /** 토큰 폐기. access·refresh 어느 것이든 된다. */
   abstract revoke(token: string, signal: AbortSignal): Promise<void>;
+
+  /** refresh token으로 access token을 새로 받는다. refresh token이 무효(invalid_grant)면 GoogleInvalidGrantError */
+  abstract refresh(
+    input: { refreshToken: string; client: GoogleOAuthClient },
+    signal: AbortSignal,
+  ): Promise<GoogleTokenResponse>;
+}
+
+/** refresh token이 폐기·만료됨(invalid_grant). 다시 연결해야 한다. */
+export class GoogleInvalidGrantError extends Error {
+  constructor() {
+    super("google refresh token is no longer valid");
+  }
+}
+
+/** Google API가 오류 상태로 답함. 응답 본문은 담지 않는다. */
+export class GoogleHttpError extends Error {
+  constructor(readonly status: number) {
+    super(`google api ${status}`);
+  }
 }

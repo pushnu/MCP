@@ -39,4 +39,8 @@ export class FetchGoogleAuthApi extends GoogleAuthApi {
     const res = await fetch(REVOKE_ENDPOINT, { method: "POST", body: new URLSearchParams({ token }), signal });
     if (!res.ok) throw new Error(`google revoke endpoint ${res.status}`);
   }
+
+  refresh(): Promise<GoogleTokenResponse> {
+    throw new Error("not implemented");
+  }
 }
