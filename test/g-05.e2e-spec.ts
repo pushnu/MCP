@@ -304,7 +304,7 @@ describe("G-05 일정 후보 수정·제외", () => {
       patch(d.event, { revision: 1, title: "직무교육 A" }),
       patch(d.event, { revision: 1, title: "직무교육 B" }),
     ]);
-    expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+    expect(results.map((r) => r.status).sort((a, b) => a - b)).toEqual([200, 409]);
     expect(row(d.event).revision).toBe(2);
   });
 });
