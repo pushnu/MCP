@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { randomUUID } from "node:crypto";
 import { ApprovalInvalidator } from "../approval/approval-invalidator.js";
-import type { CalendarCreateScope, CalendarUpdateScope } from "../approval/approval-scope.js";
+import type { CalendarCreateScope, CalendarDeleteScope, CalendarUpdateScope } from "../approval/approval-scope.js";
 import { AuditService } from "../audit/audit.service.js";
 import { ApiError } from "../common/api-error.js";
 import { fromApiId, toApiId } from "../common/ids.js";
@@ -16,6 +16,7 @@ import { toEventItem } from "./event.service.js";
 import type {
   CreateEventResult,
   CreateEventsResponse,
+  DeleteEventResponse,
   EventField,
   EventItemResponse,
   UpdateEventResponse,
@@ -86,7 +87,7 @@ export class EventExecutionService {
         },
         {
           verify: (scope) => {
-            this.verifyUpdate(scope);
+            this.verifyTarget(scope, "UPDATE");
           },
           run: (scope) => this.runUpdate(approvalId, cmd.operationId, scope),
         },
@@ -97,8 +98,79 @@ export class EventExecutionService {
     }
   }
 
+  /**
+   * H-04 승인된 일정 삭제(소프트 삭제). verify는 H-03과 같다(후보는 CANCEL).
+   * run: 이력 저장 → deleted_at·revision+1 → 출처 항목 연결 끊기 → 취소 후보 반영 → 다른 승인 무효화
+   */
+  deleteFromApproval(
+    eventId: string,
+    cmd: { approvalId: string; operationId: string },
+  ): ExecutionOutcome<DeleteEventResponse & { alreadyProcessed: boolean }> {
+    const approvalId = toApiId("APR", fromApiId("APR", cmd.approvalId));
+    const targetId = toApiId("EVT", fromApiId("EVT", eventId));
+    try {
+      return this.execution.execute<CalendarDeleteScope, DeleteEventResponse>(
+        {
+          approvalId: fromApiId("APR", cmd.approvalId),
+          operationId: cmd.operationId,
+          actionType: "CALENDAR_DELETE",
+          targetId,
+        },
+        {
+          verify: (scope) => {
+            this.verifyTarget(scope, "CANCEL");
+          },
+          run: (scope) => this.runDelete(approvalId, cmd.operationId, scope),
+        },
+      );
+    } catch (e) {
+      this.auditFailure("EVENT_DELETED", e, approvalId, cmd.operationId, targetId);
+      throw e;
+    }
+  }
+
+  private runDelete(
+    approvalId: string,
+    operationId: string,
+    scope: CalendarDeleteScope,
+  ): ExecutionOutcome<DeleteEventResponse> {
+    const { event, candidate } = this.verifyTarget(scope, "CANCEL");
+    const now = this.clock.now();
+    this.events.saveRevision(event, candidate?.id ?? null, now);
+    if (!this.events.softDelete(event, now)) throw staleRevision();
+    if (candidate) {
+      this.candidates.markRegistered(candidate, "applied", event.id, now);
+      this.invalidator.invalidate("CANDIDATE", scope.fromCandidateId!, "CANDIDATE_CHANGED", approvalId);
+    }
+    this.events.unlinkSourceItems(event.id);
+    this.invalidator.invalidate("EVENT", scope.eventId, "EVENT_CHANGED", approvalId);
+    const calendarRevision = this.counters.bump("calendar");
+    this.audit.write({
+      actor: "USER",
+      channel: "HTTP",
+      action: "EVENT_DELETED",
+      result: "SUCCEEDED",
+      approvalId,
+      operationId,
+      targetType: "EVENT",
+      targetId: scope.eventId,
+    });
+    return {
+      status: 200,
+      body: {
+        eventId: scope.eventId,
+        deleted: true,
+        fromCandidateId: candidate ? scope.fromCandidateId : null,
+        calendarRevision,
+      },
+    };
+  }
+
   /** 일정이 그대로이고, 후보에서 왔으면 후보도 승인 때 그대로인지 확인한다. 반영할 후보를 돌려준다. */
-  private verifyUpdate(scope: CalendarUpdateScope): { event: EventListRow; candidate: CheckCandidate | null } {
+  private verifyTarget(
+    scope: Pick<CalendarUpdateScope, "eventId" | "eventRevision" | "fromCandidateId" | "candidateRevision">,
+    changeType: "UPDATE" | "CANCEL",
+  ): { event: EventListRow; candidate: CheckCandidate | null } {
     const event = this.events.findActive(fromApiId("EVT", scope.eventId));
     if (!event) throw new ApiError(404, "NOT_FOUND", "일정을 찾을 수 없습니다.");
     if (event.revision !== scope.eventRevision) throw staleRevision();
@@ -107,7 +179,7 @@ export class EventExecutionService {
     if (
       !c ||
       c.status !== "pending" ||
-      c.changeType !== "UPDATE" ||
+      c.changeType !== changeType ||
       c.revision !== scope.candidateRevision ||
       c.targetEventId !== event.id ||
       !this.checks.isLatestVersion(c)
@@ -122,7 +194,7 @@ export class EventExecutionService {
     operationId: string,
     scope: CalendarUpdateScope,
   ): ExecutionOutcome<UpdateEventResponse> {
-    const { event, candidate } = this.verifyUpdate(scope);
+    const { event, candidate } = this.verifyTarget(scope, "UPDATE");
     const now = this.clock.now();
     const a = scope.after;
     const time = toDbTime({ kind: a.kind, allDay: a.allDay, start: a.start, end: a.end, timeZone: a.timeZone });

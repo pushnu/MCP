@@ -1,11 +1,11 @@
-import { Body, Controller, Get, Inject, Param, Patch, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Inject, Param, Patch, Post, Query, Res } from "@nestjs/common";
 import type { Response } from "express";
 import { CandidateQuery } from "./dto/candidate.query.js";
 import { ExecuteCalendarDto } from "./dto/execute-calendar.dto.js";
 import { FindEventsQuery } from "./dto/find-events.query.js";
 import { EventExecutionService } from "./event-execution.service.js";
 import { EventService } from "./event.service.js";
-import type { CreateEventsResponse, EventListResponse, UpdateEventResponse } from "./responses.js";
+import type { CreateEventsResponse, DeleteEventResponse, EventListResponse, UpdateEventResponse } from "./responses.js";
 
 @Controller()
 export class EventController {
@@ -40,5 +40,15 @@ export class EventController {
     @Query() _query: CandidateQuery,
   ): UpdateEventResponse & { alreadyProcessed: boolean } {
     return this.executions.updateFromApproval(eventId, dto).body;
+  }
+
+  /** H-04 승인된 일정 삭제(소프트 삭제). 같은 operationId 재요청도 200 */
+  @Delete("calendar/events/:eventId")
+  remove(
+    @Param("eventId") eventId: string,
+    @Body() dto: ExecuteCalendarDto,
+    @Query() _query: CandidateQuery,
+  ): DeleteEventResponse & { alreadyProcessed: boolean } {
+    return this.executions.deleteFromApproval(eventId, dto).body;
   }
 }
