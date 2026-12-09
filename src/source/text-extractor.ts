@@ -16,6 +16,8 @@ export interface ExtractedAttachment {
   fileName: string;
   mimeType: string;
   sizeBytes: number;
+  /** Gmail 메일의 파트 번호(F-06). 첨부를 나중에 받을 때 다시 받은 메일에서 이 번호로 찾는다. */
+  partId?: string;
 }
 
 export interface Extracted {

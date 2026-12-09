@@ -36,6 +36,8 @@ export interface SourceAttachmentRow {
   mimeType: string;
   sizeBytes: number;
   imported: boolean;
+  /** Gmail 첨부만 */
+  partId: string | null;
 }
 
 export interface SourceRecord {
@@ -56,6 +58,8 @@ export interface NewSource {
   blocks: SplitBlock[];
   attachments: ExtractedAttachment[];
   now: number;
+  /** Gmail에서 가져온 메일(F-06). calendar_sources.source_key는 메일 ID HMAC이다. */
+  gmail?: { externalIdHmac: Buffer; threadHmac: Buffer };
 }
 
 interface SourceRaw {
@@ -75,6 +79,8 @@ export const blockAad = (sourcePublicId: string, blockKey: string): string =>
   `source_blocks|${sourcePublicId}|${blockKey}|text`;
 /** AAD = "source_attachments|public_id|1|metadata" */
 export const attachmentAad = (publicId: string): string => `source_attachments|${publicId}|1|metadata`;
+/** AAD = "source_attachments|public_id|1|content" */
+export const attachmentContentAad = (publicId: string): string => `source_attachments|${publicId}|1|content`;
 
 @Injectable()
 export class SourceRepository {
@@ -127,7 +133,7 @@ export class SourceRepository {
       )
       .all(sourceId) as { public_id: string; metadata_ciphertext: Buffer; size_bytes: number; imported: number }[];
     return rows.map((r) => {
-      const meta = this.crypto.openJson<{ fileName: string; mimeType: string }>(
+      const meta = this.crypto.openJson<{ fileName: string; mimeType: string; partId?: string }>(
         r.metadata_ciphertext,
         attachmentAad(r.public_id),
       );
@@ -137,6 +143,7 @@ export class SourceRepository {
         mimeType: meta.mimeType,
         sizeBytes: r.size_bytes,
         imported: r.imported === 1,
+        partId: meta.partId ?? null,
       };
     });
   }
@@ -185,6 +192,28 @@ export class SourceRepository {
     return r?.public_id ?? null;
   }
 
+  /** 외부 ID(Gmail 메일 ID)의 HMAC으로 출처 하나. 없으면 null */
+  findByExternalHmac(hmac: Buffer): SourceRecord | null {
+    const row = this.db.conn
+      .prepare(
+        `SELECT s.id, s.public_id, s.source_type, s.metadata_ciphertext, s.content_hmac, s.created_at,
+                (SELECT count(*) FROM source_blocks b WHERE b.source_id = s.id) AS block_count
+           FROM sources s WHERE s.external_id_hmac = ?`,
+      )
+      .get(hmac) as SourceRaw | undefined;
+    return row ? this.toRecord(row) : null;
+  }
+
+  /** 첨부 내용을 암호화해 저장한다. 이미 있으면 그대로 둔다. Db.tx 안에서 부른다. */
+  saveAttachmentContent(publicId: string, content: Buffer, now: number): void {
+    this.db.conn
+      .prepare(
+        `UPDATE source_attachments SET content_ciphertext = ?, imported_at = ?
+          WHERE public_id = ? AND content_ciphertext IS NULL`,
+      )
+      .run(this.crypto.seal(content, attachmentContentAad(publicId)), now, publicId);
+  }
+
   findByContentHmac(hmac: Buffer): SourceRecord | null {
     const row = this.db.conn
       .prepare(
@@ -200,7 +229,7 @@ export class SourceRepository {
   insert(s: NewSource): SourceRecord {
     const c = this.db.conn;
     const kind = s.sourceType.startsWith("MAIL") ? "mail" : "notice";
-    const sourceKey = s.contentHmac.toString("hex");
+    const sourceKey = (s.gmail?.externalIdHmac ?? s.contentHmac).toString("hex");
     // 같은 키의 행이 남아 있으면 그 행을 쓴다.
     c.prepare("INSERT INTO calendar_sources(kind, source_key) VALUES (?, ?) ON CONFLICT DO NOTHING").run(
       kind,
@@ -213,8 +242,9 @@ export class SourceRepository {
     const publicId = randomUUID();
     const { lastInsertRowid } = c
       .prepare(
-        `INSERT INTO sources(public_id, source_type, calendar_source_id, metadata_ciphertext, content_hmac, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sources(public_id, source_type, calendar_source_id, metadata_ciphertext, content_hmac,
+                             external_id_hmac, thread_hmac, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         publicId,
@@ -222,6 +252,8 @@ export class SourceRepository {
         calendar.id,
         this.crypto.sealJson(s.envelope, sourceAad(publicId)),
         s.contentHmac,
+        s.gmail?.externalIdHmac ?? null,
+        s.gmail?.threadHmac ?? null,
         s.now,
       );
     const id = Number(lastInsertRowid);
@@ -247,7 +279,10 @@ export class SourceRepository {
       insertAttachment.run(
         attachmentId,
         id,
-        this.crypto.sealJson({ fileName: a.fileName, mimeType: a.mimeType }, attachmentAad(attachmentId)),
+        this.crypto.sealJson(
+          { fileName: a.fileName, mimeType: a.mimeType, ...(a.partId === undefined ? {} : { partId: a.partId }) },
+          attachmentAad(attachmentId),
+        ),
         a.sizeBytes,
       );
     }
