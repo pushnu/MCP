@@ -1,0 +1,27 @@
+import type { GoogleOAuthClient } from "./google-oauth.config.js";
+
+/** Google 토큰 주소의 응답에서 쓰는 값 */
+export interface GoogleTokenResponse {
+  accessToken: string;
+  /** 처음 동의(prompt=consent)에서만 온다. 없으면 연결 실패로 본다. */
+  refreshToken: string | null;
+  /** access token 유효 시간(초) */
+  expiresIn: number;
+  /** 실제로 허용된 권한(공백 구분) */
+  scope: string;
+  idToken: string | null;
+}
+
+/**
+ * Google OAuth 네트워크 호출. 시험에서는 가짜로 바꾼다(실제 네트워크 금지).
+ * 실패하면 예외를 던진다. 예외 메시지에 토큰·코드를 넣지 않는다.
+ */
+export abstract class GoogleAuthApi {
+  abstract exchangeCode(
+    input: { code: string; codeVerifier: string; redirectUri: string; client: GoogleOAuthClient },
+    signal: AbortSignal,
+  ): Promise<GoogleTokenResponse>;
+
+  /** 토큰 폐기. access·refresh 어느 것이든 된다. */
+  abstract revoke(token: string, signal: AbortSignal): Promise<void>;
+}
