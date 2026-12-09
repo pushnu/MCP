@@ -1,16 +1,11 @@
-import type { INestApplication } from "@nestjs/common";
-import { Test } from "@nestjs/testing";
 import { createDecipheriv, scryptSync } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import request from "supertest";
-import { AppModule } from "../src/app.module.js";
-import { configureApp } from "../src/configure-app.js";
-import { Clock } from "../src/core/clock.js";
 import { Db } from "../src/core/db.js";
 import { KeyStore } from "../src/core/key-store.js";
-import { prepareDatabase } from "../src/core/startup.js";
-import { AUTH, createTestApp, TEST_TOKEN, type TestApp } from "./support/test-app.js";
+import { reopenTestApp } from "./support/reopen-app.js";
+import { AUTH, createTestApp, type TestApp } from "./support/test-app.js";
 
 // scrypt(N=2^17)를 실제 값으로 돌리므로 넉넉히 잡는다.
 vi.setConfig({ testTimeout: 30_000 });
@@ -135,38 +130,33 @@ describe("A-02 보관함 최초 설정", () => {
     ]);
   });
 
-  it("같은 DB 파일로 앱을 다시 띄우면 잠겨 있고 같은 비밀번호로 저장된 DEK가 풀린다", async () => {
+  it("설정 후 앱을 다시 띄워 같은 비밀번호로 A-03이 성공한다", async () => {
     expect((await post(BODY)).status).toBe(201);
     const fieldKey = t.keys.subkey("field-enc");
 
-    // A-03이 아직 없어서, 다시 띄운 앱의 상태와 저장된 값으로 확인한다.
-    let again: INestApplication | undefined;
+    const again = await reopenTestApp(t);
     try {
-      const moduleRef = await Test.createTestingModule({
-        imports: [AppModule.forRoot({ dbPath: t.db.conn.name, sessionToken: TEST_TOKEN })],
-      })
-        .overrideProvider(Clock)
-        .useValue(t.clock)
-        .compile();
-      again = moduleRef.createNestApplication({ logger: false });
-      configureApp(again);
-      const db = again.get(Db);
-      prepareDatabase(db, t.clock.now());
-      await again.init();
-
       const status = await request(again.getHttpServer()).get("/api/system/status").set(AUTH);
       expect(status.body.vault).toMatchObject({ initialized: true, status: "LOCKED" });
       const retry = await request(again.getHttpServer()).post(URL).set(AUTH).send(BODY);
       expect(retry.status).toBe(409);
       expect(again.get(KeyStore).unlocked).toBe(false);
 
-      const row = db.conn.prepare("SELECT * FROM vault_meta WHERE id = 1").get() as MetaRow;
+      const row = again.get(Db).conn.prepare("SELECT * FROM vault_meta WHERE id = 1").get() as MetaRow;
+      expect(unwrapStoredDek(row, OTHER_PASSWORD)).toBeNull();
       const dek = unwrapStoredDek(row, PASSWORD);
       expect(dek).toHaveLength(32);
       expect(fieldKeyOf(dek!).equals(fieldKey)).toBe(true);
-      expect(unwrapStoredDek(row, OTHER_PASSWORD)).toBeNull();
+
+      // A-03으로 같은 비밀번호를 넣으면 열리고 같은 키가 된다.
+      const unlocked = await request(again.getHttpServer())
+        .post("/api/vault/unlock")
+        .set(AUTH)
+        .send({ password: PASSWORD });
+      expect(unlocked.status).toBe(200);
+      expect(again.get(KeyStore).subkey("field-enc").equals(fieldKey)).toBe(true);
     } finally {
-      await again?.close();
+      await again.close();
     }
   });
 

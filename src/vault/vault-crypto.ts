@@ -50,9 +50,14 @@ export class VaultCrypto {
     return Buffer.concat([Buffer.from([WRAPPED_VERSION]), nonce, c.getAuthTag(), body]);
   }
 
+  /** 길이와 버전이 맞는지. 맞지 않으면 비밀번호와 관계없이 열 수 없다. */
+  isWellFormed(blob: Buffer): boolean {
+    return blob.length === WRAPPED_DEK_LENGTH && blob[0] === WRAPPED_VERSION;
+  }
+
   /** 열 수 없으면(형식이 다르거나, 키·vaultId가 다르거나, 값이 바뀌었으면) null */
   unwrapDek(blob: Buffer, kek: Buffer, vaultId: string): Buffer | null {
-    if (blob.length !== WRAPPED_DEK_LENGTH || blob[0] !== WRAPPED_VERSION) return null;
+    if (!this.isWellFormed(blob)) return null;
     try {
       const d = createDecipheriv("aes-256-gcm", kek, blob.subarray(1, 13), { authTagLength: 16 });
       d.setAAD(dekAad(vaultId));

@@ -3,10 +3,11 @@ import { ApiError } from "../common/api-error.js";
 import { Clock } from "../core/clock.js";
 import type { Db } from "../core/db.js";
 import { KeyStore } from "../core/key-store.js";
+import type { NotificationService } from "../notification/notification.service.js";
 import type { AutoLockService } from "./auto-lock.service.js";
 import { VaultCrypto } from "./vault-crypto.js";
 import type { VaultRepository } from "./vault.repository.js";
-import { VaultService } from "./vault.service.js";
+import { blockSeconds, VaultService } from "./vault.service.js";
 
 const PASSWORD = "roby-demo-password";
 
@@ -54,6 +55,7 @@ function build(options: { exists?: boolean; inserted?: boolean; auditFails?: boo
     repo as unknown as VaultRepository,
     crypto,
     autoLock as unknown as AutoLockService,
+    { refresh: vi.fn() } as unknown as NotificationService,
   );
   return { service, calls, repo, audit, open, autoLock, deriveKek };
 }
@@ -122,5 +124,13 @@ describe("VaultService.setup", () => {
     expect(dekAtOpen!.equals(Buffer.alloc(32))).toBe(false);
     expect(dekRef!.equals(Buffer.alloc(32))).toBe(true);
     expect(kek.equals(Buffer.alloc(32))).toBe(true);
+  });
+});
+
+describe("blockSeconds", () => {
+  it("4번까지는 막지 않고 5번째부터 30초, 이후 두 배씩, 최대 15분", () => {
+    expect([0, 1, 4].map(blockSeconds)).toEqual([0, 0, 0]);
+    expect([5, 6, 7, 8, 9].map(blockSeconds)).toEqual([30, 60, 120, 240, 480]);
+    expect([10, 11, 100, 10_000].map(blockSeconds)).toEqual([900, 900, 900, 900]);
   });
 });
