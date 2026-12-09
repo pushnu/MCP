@@ -32,3 +32,11 @@ export interface SaveFieldsResponse {
   profileRevision: number;
   invalidatedApprovals: string[];
 }
+
+/** B-03 명세의 Response 표를 그대로 옮긴 타입 */
+export interface DeleteFieldResponse {
+  fieldId: string;
+  deleted: boolean;
+  profileRevision: number;
+  invalidatedApprovals: string[];
+}

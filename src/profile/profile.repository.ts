@@ -111,6 +111,23 @@ export class ProfileRepository {
     return row ? this.toRow(row) : null;
   }
 
+  /** 개인정보 항목의 revision. 없거나 FORM 분류면 null. 값을 열지 않는다. */
+  revisionOf(code: string): number | null {
+    const row = this.db.conn
+      .prepare(
+        `SELECT f.revision FROM personal_fields f JOIN field_types t ON t.code = f.field_code
+          WHERE f.field_code = ? AND t.category <> 'FORM'`,
+      )
+      .get(code) as { revision: number } | undefined;
+    return row?.revision ?? null;
+  }
+
+  /** 항목을 지운다. CUSTOM이면 그 항목만 쓰던 field_types 행도 지운다. */
+  remove(code: string): void {
+    this.db.conn.prepare("DELETE FROM personal_fields WHERE field_code = ?").run(code);
+    if (code.startsWith(CUSTOM_PREFIX)) this.db.conn.prepare("DELETE FROM field_types WHERE code = ?").run(code);
+  }
+
   exists(code: string): boolean {
     return this.db.conn.prepare("SELECT 1 FROM personal_fields WHERE field_code = ?").get(code) !== undefined;
   }
