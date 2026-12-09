@@ -96,20 +96,22 @@ export function DocumentPreview({
         </div>
       )}
       <Notice message={error} />
-      <div className="sheet preview-sheet">
-        {loaded === null && error === null && <p className="row-sub">파일을 여는 중이에요.</p>}
-        {loaded?.kind === "pdf" && <canvas ref={canvas} aria-label={`${page}쪽`} />}
-        {loaded?.kind === "image" && <img className="preview-image" src={loaded.url} alt={doc.title} />}
-        {loaded?.kind === "text" && <pre className="preview-text">{loaded.text}</pre>}
-        {loaded?.kind === "unsupported" && (
-          <>
-            <p className="row-sub">이 형식은 미리보기를 지원하지 않아요. 내보내기로 저장한 뒤 열어 주세요.</p>
-            <div>
-              <Button onClick={() => onExport(doc)}>내보내기</Button>
-            </div>
-          </>
-        )}
-      </div>
+      {error === null && (
+        <div className="sheet preview-sheet">
+          {loaded === null && <p className="row-sub">파일을 여는 중이에요.</p>}
+          {loaded?.kind === "pdf" && <canvas ref={canvas} aria-label={`${page}쪽`} />}
+          {loaded?.kind === "image" && <img className="preview-image" src={loaded.url} alt={doc.title} />}
+          {loaded?.kind === "text" && <pre className="preview-text">{loaded.text}</pre>}
+          {loaded?.kind === "unsupported" && (
+            <>
+              <p className="row-sub">이 형식은 미리보기를 지원하지 않아요. 내보내기로 저장한 뒤 열어 주세요.</p>
+              <div>
+                <Button onClick={() => onExport(doc)}>내보내기</Button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </Modal>
   );
 }
