@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { AnalysisProvider } from "../analysis/analysis-provider.js";
 import { Clock } from "../core/clock.js";
 import { KeyStore } from "../core/key-store.js";
+import { VaultService } from "../vault/vault.service.js";
 import type { StatusResponse } from "./responses.js";
 import { SystemRepository } from "./system.repository.js";
 
@@ -27,6 +28,7 @@ export class SystemService {
     @Inject(KeyStore) private readonly keys: KeyStore,
     @Inject(Clock) private readonly clock: Clock,
     @Inject(ModuleRef) private readonly moduleRef: ModuleRef,
+    @Inject(VaultService) private readonly vault: VaultService,
   ) {}
 
   getStatus(): StatusResponse {
@@ -41,8 +43,8 @@ export class SystemService {
       vault: {
         initialized,
         status: vaultStatus,
-        // 자동 잠금 예약(AutoLockService)은 A-03에서 만든다. 그 전까지는 값이 없다.
-        autoLockAt: null,
+        // 잠겨 있거나 자동 잠금 예약이 없으면 null
+        autoLockAt: this.vault.autoLockAt(),
       },
       connectors: { google: this.repo.googleStatus() },
       ai: { configured: this.aiConfigured() },

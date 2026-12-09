@@ -8,5 +8,6 @@ import { VaultService } from "./vault.service.js";
 @Module({
   controllers: [VaultController],
   providers: [VaultService, VaultRepository, VaultCrypto, AutoLockService],
+  exports: [VaultService],
 })
 export class VaultModule {}
