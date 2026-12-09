@@ -1,7 +1,7 @@
 import type { CandidateKind, CandidateStatus } from "./dto/find-candidates.query.js";
 
 export interface CandidateOrigin {
-  type: "ANALYSIS" | "ICS" | "GOOGLE_CALENDAR";
+  type: "ANALYSIS" | "ICS" | "GOOGLE_CALENDAR" | "MANUAL";
   sourceId: string | null;
   analysisId: string | null;
   importId: string | null;
