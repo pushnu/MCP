@@ -152,6 +152,31 @@ export class SourceRepository {
     return rows.map((r) => r.public_id);
   }
 
+  calendarLink(sourceId: number): { calendarSourceId: number; threadHmac: Buffer | null } {
+    const r = this.db.conn
+      .prepare("SELECT calendar_source_id, thread_hmac FROM sources WHERE id = ?")
+      .get(sourceId) as { calendar_source_id: number; thread_hmac: Buffer | null };
+    return { calendarSourceId: r.calendar_source_id, threadHmac: r.thread_hmac };
+  }
+
+  calendarSourceIdsInThread(threadHmac: Buffer): number[] {
+    return (
+      this.db.conn
+        .prepare("SELECT DISTINCT calendar_source_id AS id FROM sources WHERE thread_hmac = ?")
+        .all(threadHmac) as {
+        id: number;
+      }[]
+    ).map((r) => r.id);
+  }
+
+  identity(sourceId: number): { publicId: string; contentHmac: Buffer } {
+    const r = this.db.conn.prepare("SELECT public_id, content_hmac FROM sources WHERE id = ?").get(sourceId) as {
+      public_id: string;
+      content_hmac: Buffer;
+    };
+    return { publicId: r.public_id, contentHmac: r.content_hmac };
+  }
+
   /** 본문 HMAC이 같은 출처. 없으면 null */
   findByContentHmac(hmac: Buffer): SourceRecord | null {
     const row = this.db.conn

@@ -161,6 +161,22 @@ export class SourceService {
     };
   }
 
+  /** C-04: 출처의 일정 수집 연결(calendar_sources.id)과 Gmail 스레드 HMAC */
+  calendarLink(sourceRowId: number): { calendarSourceId: number; threadHmac: Buffer | null } {
+    return this.repo.calendarLink(sourceRowId);
+  }
+
+  /** C-04: 같은 Gmail 스레드에 속한 출처들의 calendar_sources.id */
+  calendarSourceIdsInThread(threadHmac: Buffer): number[] {
+    return this.repo.calendarSourceIdsInThread(threadHmac);
+  }
+
+  /** C-05: 출처 public_id와 본문 지문 */
+  contentHash(sourceRowId: number): { sourceUuid: string; contentHash: string } {
+    const r = this.repo.identity(sourceRowId);
+    return { sourceUuid: r.publicId, contentHash: `hmac:${r.contentHmac.toString("hex")}` };
+  }
+
   /**
    * 본문을 정규화해 블록으로 나누고 저장한다. 메일 가져오기(F-06)도 이 메서드를 쓴다.
    * 정규화한 본문의 HMAC이 같은 출처가 있으면 그 출처를 돌려준다.
