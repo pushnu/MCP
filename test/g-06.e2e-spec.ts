@@ -26,12 +26,14 @@ describe("G-06 일정 충돌·중복 확인", () => {
   const http = () => request(t.app.getHttpServer());
   const check = (candidateIds: string[]) => http().post(URL).set(AUTH).send({ candidateIds });
   const iso = (s: number) => new Date(s * 1000).toISOString().replace(".000Z", "Z");
+  interface CheckResult {
+    candidateId: string;
+    verdict: string;
+    duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
+    conflicts: { eventId: string | null; candidateId: string | null; overlapMinutes: number }[];
+  }
   const resultOf = (res: request.Response, id: string) =>
-    (res.body.results as { candidateId: string }[]).find((r) => r.candidateId === id) as Record<string, unknown> & {
-      verdict: string;
-      duplicates: { eventId: string | null; candidateId: string | null; reason: string }[];
-      conflicts: { eventId: string | null; candidateId: string | null; overlapMinutes: number }[];
-    };
+    (res.body.results as CheckResult[]).find((r) => r.candidateId === id)!;
   const eventRowId = (eventId: string) =>
     (t.db.conn.prepare("SELECT id FROM calendar_events WHERE public_id = ?").get(eventId.slice(4)) as { id: number })
       .id;
