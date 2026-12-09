@@ -300,6 +300,17 @@ export class DocumentVaultRepository {
    * WAL에 남은 지운 페이지 조각을 줄이려고 체크포인트를 시도한다. 트랜잭션 밖에서 부른다.
    * 다른 연결이 읽는 중이면 다 못 비울 수 있어 결과를 따지지 않는다.
    */
+  /** 만료일이 until 이하인 문서 (만료 알림용). 종류 이름은 암호화하지 않은 document_types.label */
+  expiringBy(until: string): { publicId: string; typeLabel: string; expiresOn: string }[] {
+    return this.db.conn
+      .prepare(
+        `SELECT d.public_id AS publicId, t.label AS typeLabel, d.expires_on AS expiresOn
+           FROM documents d JOIN document_types t ON t.code = d.document_type_code
+          WHERE d.expires_on IS NOT NULL AND d.expires_on <= ? ORDER BY d.id`,
+      )
+      .all(until) as { publicId: string; typeLabel: string; expiresOn: string }[];
+  }
+
   checkpoint(): void {
     this.db.conn.pragma("wal_checkpoint(TRUNCATE)");
   }

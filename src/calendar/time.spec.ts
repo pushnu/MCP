@@ -1,4 +1,4 @@
-import { isClockTime, isRealDate, isTimeZone, toZonedIso, zonedToUtc } from "./time.js";
+import { addDays, isClockTime, isRealDate, isTimeZone, localDate, toZonedIso, zonedToUtc } from "./time.js";
 
 describe("calendar time", () => {
   it("서울 시각을 UTC로 바꾸고 되돌린다", () => {
@@ -17,5 +17,16 @@ describe("calendar time", () => {
     expect([isRealDate("2026-02-28"), isRealDate("2026-02-30"), isRealDate("2026-2-1")]).toEqual([true, false, false]);
     expect([isClockTime("23:59"), isClockTime("24:00"), isClockTime("9:00")]).toEqual([true, false, false]);
     expect([isTimeZone("Asia/Seoul"), isTimeZone("Mars/Base"), isTimeZone("")]).toEqual([true, false, false]);
+  });
+
+  it("현지 날짜와 날짜 더하기", () => {
+    const utc = zonedToUtc("2026-12-01", "00:30", "Asia/Seoul");
+    expect(localDate(utc, "Asia/Seoul")).toBe("2026-12-01");
+    expect(localDate(utc, "UTC")).toBe("2026-11-30");
+    expect([addDays("2026-12-31", 1), addDays("2026-03-01", -1), addDays("2028-02-28", 1)]).toEqual([
+      "2027-01-01",
+      "2026-02-28",
+      "2028-02-29",
+    ]);
   });
 });
