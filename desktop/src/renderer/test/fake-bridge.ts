@@ -35,6 +35,8 @@ export function installFakeBridge(
     request,
     addDocuments: vi.fn(async () => ({ canceled: true as const })),
     addDocumentVersion: vi.fn(async () => ({ canceled: true as const })),
+    addSourceFile: vi.fn(async () => ({ canceled: true as const })),
+    importIcsFile: vi.fn(async () => ({ canceled: true as const })),
     documentFile: vi.fn(async () => fail(404, "DOCUMENT_NOT_FOUND", "문서를 찾을 수 없습니다.")),
     exportDocument: vi.fn(async () => ({ canceled: true as const })),
     openGoogleAuth: vi.fn(async () => true),

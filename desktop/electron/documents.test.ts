@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildDocumentForm, buildSingleFileForm, DOCUMENT_EXTENSIONS, MAX_FILES } from "./documents";
+import { buildDocumentForm, buildSingleFileForm, DOCUMENT_EXTENSIONS, MAX_FILES, sourceTitleOf } from "./documents";
 
 const bytes = new Uint8Array([1, 2, 3]);
 
@@ -50,5 +50,13 @@ describe("buildSingleFileForm", () => {
       "지원하지 않는 파일 형식입니다.",
     );
     expect(() => buildSingleFileForm({ path: "/a/run.exe", content: bytes }, ["exe"], {})).toThrow();
+  });
+});
+
+describe("sourceTitleOf", () => {
+  it("확장자를 뺀 파일 이름을 제목으로 쓴다", () => {
+    expect(sourceTitleOf("/home/kim/직무교육 안내.eml")).toBe("직무교육 안내");
+    expect(sourceTitleOf("/home/kim/.txt")).toBe(".txt");
+    expect(sourceTitleOf(`/home/kim/${"가".repeat(400)}.pdf`)).toHaveLength(300);
   });
 });
