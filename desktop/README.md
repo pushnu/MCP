@@ -46,7 +46,8 @@ npm run smoke:package -- release/win-unpacked/roby.exe   # 설치본 안의 백�
 3. electron-builder(`electron-builder.yml`)가 화면·Main은 `app.asar`에, 백엔드는 `resources/backend`에 넣는다.
 
 - Windows 설치 파일(NSIS)은 Windows에서 만든다. Linux에서 만들려면 wine이 필요하다. CI의 `package` 작업이 `windows-latest`에서 만들어 artifact로 올린다.
-- 코드 서명 인증서가 아직 없어 서명하지 않는다(`signAndEditExecutable: false`). Windows SmartScreen 경고가 뜰 수 있다.
+- 코드 서명 인증서가 아직 없어 서명하지 않는다(`signExecutable: false`). exe 아이콘·버전 정보는 넣는다. Windows SmartScreen 경고가 뜰 수 있다.
+- 앱 아이콘 원본은 `build-resources/icon.svg`(글자를 경로로 바꾼 것)다. `icon.png`(1024px)·`icon.ico`(16~256px)는 이 SVG를 그린 것이다.
 - 자동 업데이트는 쓰지 않는다(`publish: null`).
 
 ## 명령
