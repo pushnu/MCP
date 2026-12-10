@@ -35,9 +35,19 @@ better-sqlite3는 N-API 미리 빌드 파일이라 Electron 안에서도 다시 
 | `ROBY_BACKEND_ENTRY` | 개발: `../dist/main.js`, 설치본: `resources/backend/dist/main.js` | 백엔드 진입 파일 |
 | `ROBY_DB_PATH` | `%APPDATA%/RObY/roby.db` | 백엔드 DB 위치. 시연·시험할 때 임시 경로로 바꾼다 |
 
+## 사용자가 하는 일
+
+설치본을 받은 사용자는 아래만 한다. 환경 변수나 Google Cloud 설정은 하지 않는다.
+
+1. RObY 설치 파일을 실행한다.
+2. [Ollama](https://ollama.com)를 설치한다(AI 분석용, 한 번만). AI 모델은 처음 분석할 때 RObY가 Ollama로 자동으로 받는다(수 GB, 몇 분).
+3. RObY 설정 화면에서 **Google 연결**을 누르고 자기 Google 계정으로 로그인한다.
+
+이렇게 되려면 배포하는 쪽이 아래 "Google 연결 설정"의 클라이언트를 하나 만들어 설치본에 넣어야 한다.
+
 ## Google 연결 설정
 
-Gmail·캘린더 읽기(F-01~F-06, G-02)는 Google Cloud의 데스크톱 앱 OAuth 클라이언트가 있어야 켜진다. 값은 화면이 아니라 환경 변수로만 넣는다.
+Gmail·캘린더 읽기(F-01~F-06, G-02)는 Google Cloud의 데스크톱 앱 OAuth 클라이언트가 있어야 켜진다. 클라이언트는 배포하는 쪽이 **하나만** 만들어 설치본에 넣는다. 사용자는 자기 계정으로 로그인만 한다. 값은 화면에서 받지 않는다.
 
 1. Google Cloud 콘솔에서 프로젝트를 고르고 **API 및 서비스 → 라이브러리**에서 **Gmail API**와 **Google Calendar API**를 사용으로 바꾼다. 꺼져 있으면 연결은 되지만 읽기가 502로 실패한다.
 2. **Google 인증 플랫폼 → 브랜딩**에서 앱 이름·지원 이메일·개발자 연락처를 넣는다. 로고와 도메인은 비워 둔다.
@@ -45,43 +55,31 @@ Gmail·캘린더 읽기(F-01~F-06, G-02)는 Google Cloud의 데스크톱 앱 OAu
 4. **데이터 액세스 → 범위 추가 또는 삭제**의 직접 추가 칸에 두 범위를 넣고 저장한다.
    - `https://www.googleapis.com/auth/gmail.readonly`
    - `https://www.googleapis.com/auth/calendar.readonly`
-5. **클라이언트 → 클라이언트 만들기**에서 유형 **데스크톱 앱**으로 만든다. 리디렉션 주소는 넣지 않는다(`127.0.0.1` 되돌림 주소와 PKCE를 쓴다). 한 프로젝트에 사람마다 클라이언트를 따로 만들어도 된다.
-6. RObY를 실행할 PC에 사용자 환경 변수를 넣고, **새로 연** 터미널에서 앱을 켠다(`setx`는 이미 열린 창에 적용되지 않는다).
-
-```powershell
-setx ROBY_GOOGLE_CLIENT_ID "<클라이언트 ID>"
-setx ROBY_GOOGLE_CLIENT_SECRET "<클라이언트 보안 비밀번호>"
-```
+5. **클라이언트 → 클라이언트 만들기**에서 유형 **데스크톱 앱**으로 만든다. 리디렉션 주소는 넣지 않는다(`127.0.0.1` 되돌림 주소와 PKCE를 쓴다).
+6. 설치본에 넣는다. GitHub 저장소 **Settings → Secrets and variables → Actions**에 `ROBY_GOOGLE_CLIENT_ID`·`ROBY_GOOGLE_CLIENT_SECRET`을 넣으면 CI의 `package`가 넣는다. 내 PC에서 만들 때는 그 두 환경 변수를 둔 터미널에서 `npm run package:win`을 한다. `scripts/stage-backend.mjs`가 `resources/backend/google-client.json`에 쓰고, Main이 켤 때 백엔드에 넘긴다(`electron/launch.ts`).
+7. 아무나 연결하게 하려면 **대상 → 앱 게시**를 하고 Google 확인(심사)을 받는다. 그 전("테스트 중")에는 아래 제한이 있다.
+   - 테스트 사용자로 넣은 계정(최대 100개)만 연결된다.
+   - 갱신 토큰이 7일 뒤 만료된다. 설정 화면에서 다시 연결한다.
+   - `calendar.readonly`는 민감 범위라 확인이 필요하다. `gmail.readonly`는 제한 범위라 확인과 함께 외부 보안 평가(CASA)를 받아야 한다.
 
 | 환경 변수 | 필요 | 뜻 |
 | --- | --- | --- |
-| `ROBY_GOOGLE_CLIENT_ID` | 필수 | 없으면 연결 시 409 `GOOGLE_CLIENT_NOT_CONFIGURED` |
+| `ROBY_GOOGLE_CLIENT_ID` | 설치본을 만들 때 | 없으면 Google 연결이 꺼진 설치본이 된다(연결 시 409 `GOOGLE_CLIENT_NOT_CONFIGURED`). 실행하는 PC에 두면 설치본 값 대신 이것을 쓴다(개발용) |
 | `ROBY_GOOGLE_CLIENT_SECRET` | 선택 | 데스크톱 클라이언트의 보안 비밀번호. 없으면 PKCE만 쓴다 |
 
-- 동의 화면이 "테스트 중"이면 갱신 토큰이 7일 뒤 만료된다. 설정 화면에서 다시 연결한다.
-- 클라이언트 값은 저장소·이슈·채팅에 올리지 않는다. 받은 토큰은 보관함 안에 암호화해 저장한다.
+- 데스크톱 앱 클라이언트 값은 설치본 안에 들어가 비밀이 될 수 없다(Google 설치형 앱 안내와 같다). 계정 보호는 PKCE와 사용자의 로그인·동의로 한다.
+- 그래도 저장소·이슈·채팅에는 올리지 않는다. 받은 토큰은 보관함 안에 암호화해 저장한다.
 
 ## AI 분석 설정 (Ollama)
 
 메일·공지에서 일정과 요구 사항을 찾는 분석(C-03~C-05)은 이 PC에서 도는 [Ollama](https://ollama.com)로 한다. 무료이고, 보낼 내용이 PC 밖으로 나가지 않는다.
 
 1. Ollama를 설치하고 켠다(설치하면 `http://127.0.0.1:11434`에서 기다린다).
-2. 모델을 받는다. 한국어와 JSON 출력이 되는 모델을 고른다. 처음에는 아래로 시험한다.
-
-```powershell
-ollama pull qwen3:8b   # RAM 16GB 이상
-ollama pull qwen3:4b   # RAM 8GB
-```
-
-3. 사용자 환경 변수에 모델 이름을 넣고, 새로 연 터미널에서 RObY를 켠다.
-
-```powershell
-setx ROBY_OLLAMA_MODEL "qwen3:8b"
-```
+2. 모델은 RObY가 고른다. RAM 12GB 이상이면 `qwen3:8b`, 아니면 `qwen3:4b`(`electron/launch.ts`). 모델이 없으면 첫 분석이 "AI 호출에 실패했습니다"로 끝나고, 그동안 RObY가 Ollama에 모델 받기를 맡긴다. 몇 분 뒤 다시 하면 된다. 미리 받아 두려면 `ollama pull qwen3:8b`.
 
 | 환경 변수 | 필요 | 뜻 |
 | --- | --- | --- |
-| `ROBY_OLLAMA_MODEL` | 필수 | Ollama 모델 이름. 없으면 AI 분석이 꺼진다(A-01 `ai.configured` false) |
+| `ROBY_OLLAMA_MODEL` | 선택 | 다른 Ollama 모델을 쓸 때. 백엔드만 따로 띄우면(`npm run start:local`) 이것이 없을 때 AI 분석이 꺼진다(A-01 `ai.configured` false) |
 | `ROBY_OLLAMA_URL` | 선택 | 기본 `http://127.0.0.1:11434`. 이 PC 주소(`127.0.0.1`·`localhost`·`[::1]`)만 받고, 다른 주소면 꺼진 것으로 본다 |
 
 - 응답은 300초까지 기다린다. CPU만 쓰면 qwen3:8b로 공지 한 건에 2~3분 걸린다.
@@ -92,7 +90,7 @@ setx OLLAMA_VULKAN 1
 setx OLLAMA_IGPU_ENABLE 1
 ```
 
-- "AI 호출에 실패했습니다"(AI_PROVIDER_ERROR)면 Ollama가 켜져 있는지, 모델을 받았는지 본다.
+- "AI 호출에 실패했습니다"(AI_PROVIDER_ERROR)면 Ollama가 켜져 있는지, 모델을 받는 중인지(`ollama list`) 본다.
 - "AI 응답을 해석하지 못했습니다"(AI_RESPONSE_INVALID)가 자주 나오면 더 큰 모델로 바꾼다.
 
 ## 설치 파일 만들기
