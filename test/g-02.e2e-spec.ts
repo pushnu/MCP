@@ -284,6 +284,15 @@ describe("G-02 Google 일정 수집", () => {
       expect(res.body.error.code).toBe("RATE_LIMITED");
     });
 
+    it("Calendar API가 꺼져 있으면 502 GOOGLE_CALENDAR_API_ERROR와 켜는 곳을 알린다", async () => {
+      google.get.mockRejectedValue(new GoogleHttpError(403, true));
+      const res = await run();
+      expect(res.status).toBe(502);
+      expect(res.body.error.code).toBe("GOOGLE_CALENDAR_API_ERROR");
+      expect(res.body.error.message).toContain("Google Calendar API");
+      expect(res.body.error.message).toContain("라이브러리");
+    });
+
     it("계정마다 다른 출처를 쓴다", async () => {
       const a = await run();
       seedGoogle(t, { email: "other@example.test" });
