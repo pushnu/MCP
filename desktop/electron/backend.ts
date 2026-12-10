@@ -28,6 +28,11 @@ export interface RunningBackend extends BackendConnection {
 }
 
 /**
+ * 백엔드 준비 대기. 보통 15~20초 걸리고, 설치 직후 첫 실행은 새 파일을 처음 읽느라(백신 검사 포함) 30초를 넘긴다.
+ */
+export const BACKEND_READY_TIMEOUT_MS = 120_000;
+
+/**
  * NestJS 백엔드를 자식 프로세스로 띄운다.
  * - 세션 토큰은 실행할 때마다 새로 만들고 표준 입력 첫 줄로만 넘긴다(환경 변수·명령행은 다른 프로세스가 볼 수 있다).
  * - 백엔드는 준비되면 표준 출력에 {"event":"ready","port":N} 한 줄을 쓴다.
@@ -48,7 +53,7 @@ export function startBackend(options: StartOptions): Promise<RunningBackend> {
     let settled = false;
     const timer = setTimeout(
       () => fail(new Error("백엔드가 제시간에 준비되지 않았습니다.")),
-      options.timeoutMs ?? 30_000,
+      options.timeoutMs ?? BACKEND_READY_TIMEOUT_MS,
     );
 
     function fail(err: Error): void {
