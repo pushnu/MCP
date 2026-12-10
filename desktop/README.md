@@ -35,6 +35,32 @@ better-sqlite3는 N-API 미리 빌드 파일이라 Electron 안에서도 다시 
 | `ROBY_BACKEND_ENTRY` | 개발: `../dist/main.js`, 설치본: `resources/backend/dist/main.js` | 백엔드 진입 파일 |
 | `ROBY_DB_PATH` | `%APPDATA%/RObY/roby.db` | 백엔드 DB 위치. 시연·시험할 때 임시 경로로 바꾼다 |
 
+## Google 연결 설정
+
+Gmail·캘린더 읽기(F-01~F-06, G-02)는 Google Cloud의 데스크톱 앱 OAuth 클라이언트가 있어야 켜진다. 값은 화면이 아니라 환경 변수로만 넣는다.
+
+1. Google Cloud 콘솔에서 프로젝트를 고르고 **API 및 서비스 → 라이브러리**에서 **Gmail API**와 **Google Calendar API**를 사용으로 바꾼다. 꺼져 있으면 연결은 되지만 읽기가 502로 실패한다.
+2. **Google 인증 플랫폼 → 브랜딩**에서 앱 이름·지원 이메일·개발자 연락처를 넣는다. 로고와 도메인은 비워 둔다.
+3. **대상**: 사용자 유형 외부, 게시 상태 테스트 중. **테스트 사용자**에 연결할 계정을 넣는다(최대 100명).
+4. **데이터 액세스 → 범위 추가 또는 삭제**의 직접 추가 칸에 두 범위를 넣고 저장한다.
+   - `https://www.googleapis.com/auth/gmail.readonly`
+   - `https://www.googleapis.com/auth/calendar.readonly`
+5. **클라이언트 → 클라이언트 만들기**에서 유형 **데스크톱 앱**으로 만든다. 리디렉션 주소는 넣지 않는다(`127.0.0.1` 되돌림 주소와 PKCE를 쓴다). 한 프로젝트에 사람마다 클라이언트를 따로 만들어도 된다.
+6. RObY를 실행할 PC에 사용자 환경 변수를 넣고, **새로 연** 터미널에서 앱을 켠다(`setx`는 이미 열린 창에 적용되지 않는다).
+
+```powershell
+setx ROBY_GOOGLE_CLIENT_ID "<클라이언트 ID>"
+setx ROBY_GOOGLE_CLIENT_SECRET "<클라이언트 보안 비밀번호>"
+```
+
+| 환경 변수 | 필요 | 뜻 |
+| --- | --- | --- |
+| `ROBY_GOOGLE_CLIENT_ID` | 필수 | 없으면 연결 시 409 `GOOGLE_CLIENT_NOT_CONFIGURED` |
+| `ROBY_GOOGLE_CLIENT_SECRET` | 선택 | 데스크톱 클라이언트의 보안 비밀번호. 없으면 PKCE만 쓴다 |
+
+- 동의 화면이 "테스트 중"이면 갱신 토큰이 7일 뒤 만료된다. 설정 화면에서 다시 연결한다.
+- 클라이언트 값은 저장소·이슈·채팅에 올리지 않는다. 받은 토큰은 보관함 안에 암호화해 저장한다.
+
 ## 설치 파일 만들기
 
 ```bash
