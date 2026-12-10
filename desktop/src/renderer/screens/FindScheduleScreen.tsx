@@ -25,7 +25,7 @@ type Phase = "loading" | "start" | "analyzing" | "ready";
 
 /**
  * Figma "일정 후보 · 날짜와 시간 선택".
- * 메일 내용을 외부 AI로 보내기 전에 보낼 내용을 보여주고(C-03) 확인을 받아 분석한다(C-04·C-05).
+ * 메일 내용을 AI로 보내기 전에 보낼 내용을 보여주고(C-03) 확인을 받아 분석한다(C-04·C-05).
  * 찾은 후보는 사용자가 날짜·시간을 고쳐 저장한다(G-05).
  */
 export function FindScheduleScreen({ sourceId, candidateId }: { sourceId: string | null; candidateId?: string }) {
@@ -204,9 +204,11 @@ export function FindScheduleScreen({ sourceId, candidateId }: { sourceId: string
           <div className="card">
             <h2 className="mail-subject">메일에서 일정 찾기</h2>
             <p className="card-desc">
-              메일 내용을 외부 AI로 보내 날짜와 시간을 찾아요. 보내기 전에 보낼 내용을 먼저 보여드려요.
+              메일 내용을 AI로 보내 날짜와 시간을 찾아요. 보내기 전에 보낼 내용을 먼저 보여드려요.
             </p>
-            {!aiConfigured && <Notice message="외부 AI가 설정되지 않아 일정을 찾을 수 없어요." />}
+            {!aiConfigured && (
+              <Notice message="AI가 설정되지 않아 일정을 찾을 수 없어요. 이 PC에 Ollama를 설치하고 환경 변수 ROBY_OLLAMA_MODEL에 모델 이름을 넣은 뒤 다시 켜 주세요." />
+            )}
             <div className="divider" />
             <div className="form-actions">
               <Button onClick={() => go({ name: "work" })}>메일로 돌아가기</Button>
@@ -284,7 +286,7 @@ function TransferPreview({
 }) {
   const hidden = preview.redactions.filter((r) => r.count > 0);
   return (
-    <Modal title="외부 AI로 보낼 내용" onClose={onCancel} closeLabel="취소">
+    <Modal title="AI로 보낼 내용" onClose={onCancel} closeLabel="취소">
       <div className="modal-body">
         <p>
           아래 내용만 {preview.provider}({preview.model})로 보내요. 서명·받는 사람·첨부파일은 보내지 않아요.

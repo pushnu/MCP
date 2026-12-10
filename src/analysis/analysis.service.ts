@@ -17,8 +17,8 @@ export const DEFAULT_TIME_ZONE = "Asia/Seoul";
 
 /** FAILED의 error.message. 코드만 저장하므로 여기서 문장을 붙인다. */
 const ERROR_MESSAGES: Record<string, string> = {
-  AI_PROVIDER_ERROR: "외부 AI 호출에 실패했습니다. 잠시 뒤 다시 시도해 주세요.",
-  AI_RESPONSE_INVALID: "외부 AI 응답을 해석하지 못했습니다.",
+  AI_PROVIDER_ERROR: "AI 호출에 실패했습니다. AI(Ollama)가 켜져 있는지 확인하고 다시 시도해 주세요.",
+  AI_RESPONSE_INVALID: "AI 응답을 해석하지 못했습니다. 다시 시도하거나 더 큰 모델로 바꿔 주세요.",
   VAULT_LOCKED: "분석 중 보관함이 잠겨 중단되었습니다.",
   INTERRUPTED: "앱이 종료되어 분석이 중단되었습니다.",
   INTERNAL_ERROR: "분석 결과를 저장하지 못했습니다.",

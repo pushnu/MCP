@@ -10,7 +10,7 @@ const ACTION_LABELS: Record<string, string> = {
   EVENT_CREATED: "일정 등록",
   EVENT_UPDATED: "일정 변경",
   EVENT_DELETED: "일정 삭제",
-  AI_TRANSFER: "외부 AI로 보내기",
+  AI_TRANSFER: "AI로 보내기",
   TOOL_CALL: "AI 도구 호출",
 };
 
