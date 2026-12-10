@@ -16,7 +16,7 @@ import type { PreviewResponse } from "./responses.js";
 /** 미리보기 유효 시간 (03 보완점의 임의 값) */
 export const PREVIEW_TTL_SECONDS = 10 * 60;
 /** 프롬프트를 바꾸면 올린다. 같은 본문이라도 프롬프트가 다르면 payloadHash가 달라진다. */
-export const PROMPT_VERSION = "2026-12-10";
+export const PROMPT_VERSION = "2026-12-10.2";
 
 const toIsoSeconds = (seconds: number): string => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
 

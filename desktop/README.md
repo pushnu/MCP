@@ -84,7 +84,14 @@ setx ROBY_OLLAMA_MODEL "qwen3:8b"
 | `ROBY_OLLAMA_MODEL` | 필수 | Ollama 모델 이름. 없으면 AI 분석이 꺼진다(A-01 `ai.configured` false) |
 | `ROBY_OLLAMA_URL` | 선택 | 기본 `http://127.0.0.1:11434`. 이 PC 주소(`127.0.0.1`·`localhost`·`[::1]`)만 받고, 다른 주소면 꺼진 것으로 본다 |
 
-- 응답은 180초까지 기다린다. CPU만 있는 노트북에서 처음 한 번은 모델을 올리느라 더 걸릴 수 있다.
+- 응답은 300초까지 기다린다. CPU만 쓰면 qwen3:8b로 공지 한 건에 2~3분 걸린다.
+- 내장 GPU(Intel Arc, AMD Radeon)가 있으면 켜서 빠르게 한다(16GB 노트북 Intel Arc 130V에서 약 40~80초). 사용자 환경 변수를 넣고 Ollama를 끝냈다가 다시 켠 뒤 `ollama ps`의 PROCESSOR가 `GPU`인지 본다.
+
+```powershell
+setx OLLAMA_VULKAN 1
+setx OLLAMA_IGPU_ENABLE 1
+```
+
 - "AI 호출에 실패했습니다"(AI_PROVIDER_ERROR)면 Ollama가 켜져 있는지, 모델을 받았는지 본다.
 - "AI 응답을 해석하지 못했습니다"(AI_RESPONSE_INVALID)가 자주 나오면 더 큰 모델로 바꾼다.
 

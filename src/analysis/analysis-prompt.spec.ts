@@ -11,12 +11,13 @@ describe("analysis prompt", () => {
 
   it("검증기가 읽는 모든 칸을 필수로 요구한다", () => {
     expect(schema.required).toEqual(["summary", "infoRequirements", "documentRequirements", "events", "uncertainties"]);
-    expect(item("infoRequirements").required).toEqual(["key", "label", "required", "evidence"]);
+    expect(item("infoRequirements").required).toEqual(["label", "key", "required", "evidence"]);
     expect(item("documentRequirements").required).toEqual(["name", "docType", "required", "evidence"]);
     expect(item("events").required).toEqual([
+      "evidence",
+      "title",
       "kind",
       "change",
-      "title",
       "date",
       "startTime",
       "endTime",
@@ -25,7 +26,6 @@ describe("analysis prompt", () => {
       "previousStartTime",
       "location",
       "timeText",
-      "evidence",
     ]);
     expect(item("uncertainties").required).toEqual(["target", "reason"]);
   });
