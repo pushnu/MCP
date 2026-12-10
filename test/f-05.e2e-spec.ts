@@ -289,6 +289,15 @@ describe("F-05 메일 검색", () => {
       expect(JSON.stringify(res.body)).not.toContain("google api");
     });
 
+    it("Gmail API가 꺼져 있으면 502 GMAIL_API_ERROR와 켜는 곳을 알린다", async () => {
+      google.get.mockRejectedValue(new GoogleHttpError(403, true));
+      const res = await search();
+      expect(res.status).toBe(502);
+      expect(res.body.error.code).toBe("GMAIL_API_ERROR");
+      expect(res.body.error.message).toContain("Gmail API");
+      expect(res.body.error.message).toContain("라이브러리");
+    });
+
     it("네트워크 오류도 502", async () => {
       google.get.mockRejectedValue(new TypeError("fetch failed"));
       const res = await search();
