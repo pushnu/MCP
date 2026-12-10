@@ -1,4 +1,5 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
+import { localDate } from "../calendar/time.js";
 import { ApiError } from "../common/api-error.js";
 import { Clock } from "../core/clock.js";
 import { Db } from "../core/db.js";
@@ -16,7 +17,7 @@ import { buildCandidates } from "./candidate-builder.js";
 import { CandidateIngestService } from "./candidate-ingest.service.js";
 import { CandidateRepository } from "./candidate.repository.js";
 
-/** AI 응답 대기 (03 보완점의 임의 값) */
+/** AI 응답 대기 기본값 (03 보완점의 임의 값). 제공자가 timeoutMs로 바꿀 수 있다. */
 export const AI_TIMEOUT_MS = 60_000;
 
 /**
@@ -87,9 +88,10 @@ export class AnalysisRunner {
     try {
       const aborted = new Promise<never>((_, reject) => {
         abort.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
-        timer = setTimeout(() => abort.abort("TIMEOUT"), AI_TIMEOUT_MS);
+        timer = setTimeout(() => abort.abort("TIMEOUT"), provider.timeoutMs ?? AI_TIMEOUT_MS);
       });
-      raw = await Promise.race([provider.analyze({ payload }, abort.signal), aborted]);
+      const request = { payload, timeZone: job.timeZone, today: localDate(this.clock.now(), job.timeZone) };
+      raw = await Promise.race([provider.analyze(request, abort.signal), aborted]);
     } catch {
       // 제공자 오류 내용에는 본문이 담길 수 있어 남기지 않는다.
       return fail(abort.signal.reason === "LOCKED" ? "VAULT_LOCKED" : "AI_PROVIDER_ERROR");

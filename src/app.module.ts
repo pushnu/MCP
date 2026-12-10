@@ -1,5 +1,6 @@
 import { DynamicModule, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
+import { OllamaModule } from "./ai-ollama/ollama.module.js";
 import { AnalysisModule } from "./analysis/analysis.module.js";
 import { ApprovalModule } from "./approval/approval.module.js";
 import { AuditModule } from "./audit/audit.module.js";
@@ -39,6 +40,7 @@ export class AppModule {
         ConnectorModule,
         MailModule,
         CalendarImportModule,
+        OllamaModule.fromEnv(),
       ],
       providers: [
         // 순서가 중요하다: 401(세션)이 423(잠금)보다 먼저 나와야 한다.
