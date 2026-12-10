@@ -22,6 +22,8 @@ export class OllamaAnalysisProvider extends AnalysisProvider {
   readonly name = "ollama";
   readonly model: string;
   override readonly timeoutMs = OLLAMA_TIMEOUT_MS;
+  /** 진행 중인 모델 받기. 같은 모델을 겹쳐 받지 않는다. */
+  private pulling: Promise<void> | null = null;
 
   constructor(private readonly config: OllamaConfig) {
     super();
@@ -49,6 +51,8 @@ export class OllamaAnalysisProvider extends AnalysisProvider {
       const { think: _think, ...withoutThink } = body;
       res = await this.post(withoutThink, signal);
     }
+    // 모델이 없으면(처음 쓰는 PC) Ollama에 받기를 맡긴다. 수 GB라 이번 분석은 실패로 두고 다음에 다시 하게 한다.
+    if (res.status === 404) this.pullModel();
     if (!res.ok) throw new OllamaHttpError(res.status);
 
     const reply = (await res.json()) as { message?: { content?: unknown } };
@@ -60,6 +64,22 @@ export class OllamaAnalysisProvider extends AnalysisProvider {
       // 검증에서 AI_RESPONSE_INVALID가 된다.
       return null;
     }
+  }
+
+  private pullModel(): void {
+    if (this.pulling) return;
+    this.pulling = fetch(`${this.config.baseUrl}/api/pull`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: this.model, stream: false }),
+    })
+      .then(
+        (r) => r.body?.cancel(),
+        () => undefined,
+      )
+      .finally(() => {
+        this.pulling = null;
+      });
   }
 
   private post(body: object, signal: AbortSignal): Promise<Response> {
