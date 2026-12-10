@@ -33,6 +33,13 @@ function calendarError(e: unknown): ApiError {
   if (e instanceof GoogleHttpError && e.status === 429) {
     return new ApiError(429, "RATE_LIMITED", "Google 요청이 많습니다. 잠시 뒤 다시 시도해 주세요.");
   }
+  if (e instanceof GoogleHttpError && e.apiDisabled) {
+    return new ApiError(
+      502,
+      "GOOGLE_CALENDAR_API_ERROR",
+      "Google Cloud 프로젝트에서 Google Calendar API가 꺼져 있습니다. API 및 서비스 → 라이브러리에서 Google Calendar API를 사용으로 바꿔 주세요.",
+    );
+  }
   return new ApiError(502, "GOOGLE_CALENDAR_API_ERROR", "Google 캘린더에서 응답을 받지 못했습니다.");
 }
 
