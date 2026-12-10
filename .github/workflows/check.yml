@@ -53,8 +53,12 @@ jobs:
         working-directory: desktop
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+      # 배포용 Google 데스크톱 OAuth 클라이언트를 설치본에 넣는다(저장소 Secrets). 없으면 Google 연결이 꺼진 설치본이 된다.
       - run: npm run package:win
         working-directory: desktop
+        env:
+          ROBY_GOOGLE_CLIENT_ID: ${{ secrets.ROBY_GOOGLE_CLIENT_ID }}
+          ROBY_GOOGLE_CLIENT_SECRET: ${{ secrets.ROBY_GOOGLE_CLIENT_SECRET }}
       - run: npm run smoke:package -- release/win-unpacked/roby.exe
         working-directory: desktop
       # 설치본 창을 실제로 띄워 보관함 만들기·화면 이동·잠금 해제를 해 본다.

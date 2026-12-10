@@ -1,5 +1,6 @@
 import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
 import { readFile, writeFile } from "node:fs/promises";
+import { totalmem } from "node:os";
 import { basename, join } from "node:path";
 import {
   callBackend,
@@ -20,7 +21,7 @@ import {
   type PickedFile,
 } from "./documents";
 import { safeFileName } from "./file-names";
-import { backendLaunch } from "./launch";
+import { backendLaunch, readBundledGoogleClient } from "./launch";
 import { isGoogleAuthUrl, parseApiRequest, RequestRejected } from "./request-guard";
 
 const startedAt = new Date().toISOString();
@@ -291,6 +292,10 @@ app.whenReady().then(async () => {
         resourcesPath: process.resourcesPath,
         execPath: process.execPath,
         env: process.env,
+        totalMemory: totalmem(),
+        googleClient: app.isPackaged
+          ? readBundledGoogleClient(join(process.resourcesPath, "backend", "google-client.json"))
+          : null,
       }),
     );
   } catch (e) {

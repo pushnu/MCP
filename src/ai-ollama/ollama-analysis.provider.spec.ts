@@ -87,4 +87,29 @@ describe("OllamaAnalysisProvider", () => {
     expect(e.message).toContain("404");
     expect(e.message).not.toContain("김로비");
   });
+
+  it("모델이 없으면(404) 이 PC의 Ollama에 모델 받기를 한 번만 맡긴다", async () => {
+    const p = new OllamaAnalysisProvider({ model: "qwen3:8b", baseUrl: "http://127.0.0.1:11434" });
+    let finishPull!: (r: Response) => void;
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/api/pull")
+        ? new Promise<Response>((r) => (finishPull = r))
+        : new Response(JSON.stringify({ error: "model not found" }), { status: 404 }),
+    );
+    const run = () =>
+      p.analyze({ payload: PAYLOAD, timeZone: "Asia/Seoul", today: "2026-12-01" }, new AbortController().signal);
+
+    await expect(run()).rejects.toThrow("404");
+    await expect(run()).rejects.toThrow("404");
+    const pulls = fetchMock.mock.calls.filter(([url]) => (url as string).endsWith("/api/pull"));
+    expect(pulls).toHaveLength(1);
+    expect(pulls[0]![0]).toBe("http://127.0.0.1:11434/api/pull");
+    expect(JSON.parse(pulls[0]![1].body as string)).toEqual({ model: "qwen3:8b", stream: false });
+
+    // 받기가 끝난 뒤에도 모델이 없으면 다시 맡긴다.
+    finishPull(new Response("{}", { status: 200 }));
+    await new Promise((r) => setTimeout(r, 0));
+    await expect(run()).rejects.toThrow("404");
+    expect(fetchMock.mock.calls.filter(([url]) => (url as string).endsWith("/api/pull"))).toHaveLength(2);
+  });
 });

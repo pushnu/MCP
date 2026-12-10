@@ -59,6 +59,16 @@ for (const file of readdirSync(join(sqlite, "prebuilds"))) {
 if (!existsSync(join(sqlite, "prebuilds", `${target}.node`)))
   throw new Error(`better-sqlite3 ${target} 파일이 없습니다.`);
 
+// 5. Google 데스크톱 OAuth 클라이언트. 패키징하는 PC·CI의 환경 변수에서 읽어 넣는다. 사용자는 설치 후 로그인만 한다.
+//    데스크톱 앱 클라이언트 값은 앱에 들어가 비밀이 될 수 없다(Google 설치형 앱 안내). 값은 출력하지 않는다.
+const clientId = process.env.ROBY_GOOGLE_CLIENT_ID?.trim();
+if (clientId) {
+  const clientSecret = process.env.ROBY_GOOGLE_CLIENT_SECRET?.trim() || null;
+  writeFileSync(join(out, "google-client.json"), `${JSON.stringify({ clientId, clientSecret })}\n`);
+} else {
+  console.warn("ROBY_GOOGLE_CLIENT_ID가 없어 Google 연결이 꺼진 설치본을 만듭니다.");
+}
+
 console.log(`백엔드를 모았습니다: ${relative(desktop, out)} (${target}, 의존성 ${paths.length}개)`);
 
 /** 패키지 안에서 실행에 필요 없는 것(시험, 문서 원본, 소스맵)은 뺀다. */
