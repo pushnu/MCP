@@ -35,6 +35,33 @@ better-sqlite3는 N-API 미리 빌드 파일이라 Electron 안에서도 다시 
 | `ROBY_BACKEND_ENTRY` | 개발: `../dist/main.js`, 설치본: `resources/backend/dist/main.js` | 백엔드 진입 파일 |
 | `ROBY_DB_PATH` | `%APPDATA%/RObY/roby.db` | 백엔드 DB 위치. 시연·시험할 때 임시 경로로 바꾼다 |
 
+## AI 분석 설정 (Ollama)
+
+메일·공지에서 일정과 요구 사항을 찾는 분석(C-03~C-05)은 이 PC에서 도는 [Ollama](https://ollama.com)로 한다. 무료이고, 보낼 내용이 PC 밖으로 나가지 않는다.
+
+1. Ollama를 설치하고 켠다(설치하면 `http://127.0.0.1:11434`에서 기다린다).
+2. 모델을 받는다. 한국어와 JSON 출력이 되는 모델을 고른다. 처음에는 아래로 시험한다.
+
+```powershell
+ollama pull qwen3:8b   # RAM 16GB 이상
+ollama pull qwen3:4b   # RAM 8GB
+```
+
+3. 사용자 환경 변수에 모델 이름을 넣고, 새로 연 터미널에서 RObY를 켠다.
+
+```powershell
+setx ROBY_OLLAMA_MODEL "qwen3:8b"
+```
+
+| 환경 변수 | 필요 | 뜻 |
+| --- | --- | --- |
+| `ROBY_OLLAMA_MODEL` | 필수 | Ollama 모델 이름. 없으면 AI 분석이 꺼진다(A-01 `ai.configured` false) |
+| `ROBY_OLLAMA_URL` | 선택 | 기본 `http://127.0.0.1:11434`. 이 PC 주소(`127.0.0.1`·`localhost`·`[::1]`)만 받고, 다른 주소면 꺼진 것으로 본다 |
+
+- 응답은 180초까지 기다린다. CPU만 있는 노트북에서 처음 한 번은 모델을 올리느라 더 걸릴 수 있다.
+- "AI 호출에 실패했습니다"(AI_PROVIDER_ERROR)면 Ollama가 켜져 있는지, 모델을 받았는지 본다.
+- "AI 응답을 해석하지 못했습니다"(AI_RESPONSE_INVALID)가 자주 나오면 더 큰 모델로 바꾼다.
+
 ## 설치 파일 만들기
 
 ```bash
