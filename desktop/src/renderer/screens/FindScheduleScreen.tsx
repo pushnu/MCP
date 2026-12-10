@@ -208,7 +208,7 @@ export function FindScheduleScreen({ sourceId, candidateId }: { sourceId: string
               메일 내용을 AI로 보내 날짜와 시간을 찾아요. 보내기 전에 보낼 내용을 먼저 보여드려요.
             </p>
             {!aiConfigured && (
-              <Notice message="AI가 설정되지 않아 일정을 찾을 수 없어요. 이 PC에 Ollama를 설치하고 환경 변수 ROBY_OLLAMA_MODEL에 모델 이름을 넣은 뒤 다시 켜 주세요." />
+              <Notice message="AI 설정이 올바르지 않아 일정을 찾을 수 없어요. 환경 변수 ROBY_OLLAMA_URL을 지우거나 이 PC 주소로 바꾼 뒤 다시 켜 주세요." />
             )}
             <div className="divider" />
             <div className="form-actions">
