@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import request from "supertest";
+import { localDate } from "../src/calendar/time.js";
 import { FieldCrypto } from "../src/core/field-crypto.js";
 import { FakeAnalysisProvider, fakeAiModule } from "./support/fake-ai.js";
 import { AUTH, createTestApp, type TestApp } from "./support/test-app.js";
@@ -222,6 +223,21 @@ describe("C-04 요청 분석 실행", () => {
     expect(ai.analyze).toHaveBeenCalledTimes(1);
     const sent = ai.analyze.mock.calls[0]![0] as { payload: Buffer };
     expect(Buffer.from(sent.payload).equals(bytes)).toBe(true);
+  });
+
+  it("제공자에게 날짜 해석 기준(시간대와 그 시간대의 오늘 날짜)을 함께 준다", async () => {
+    const sourceId = await register();
+    await run(sourceId, { timeZone: "America/New_York" });
+    const sent = ai.analyze.mock.calls[0]![0];
+    expect(sent.timeZone).toBe("America/New_York");
+    expect(sent.today).toBe(localDate(t.clock.now(), "America/New_York"));
+  });
+
+  it("제공자가 정한 대기 시간이 지나면 FAILED(AI_PROVIDER_ERROR)", async () => {
+    Object.assign(ai, { timeoutMs: 20 });
+    ai.analyze.mockImplementation(() => new Promise(() => undefined));
+    const { row } = await run(await register());
+    expect(row).toMatchObject({ status: "FAILED", error_code: "AI_PROVIDER_ERROR" });
   });
 
   it("외부 전송을 감사 기록(AI_TRANSFER)으로 남긴다", async () => {
