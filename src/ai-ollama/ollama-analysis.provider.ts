@@ -2,8 +2,8 @@ import { analysisResultSchema, analysisSystemPrompt } from "../analysis/analysis
 import { AnalysisProvider, type AnalysisRequest } from "../analysis/analysis-provider.js";
 import type { OllamaConfig } from "./ollama.config.js";
 
-/** 이 PC의 CPU에서도 끝나도록 넉넉히 잡은 응답 대기 (03 보완점의 임의 값) */
-export const OLLAMA_TIMEOUT_MS = 180_000;
+/** 이 PC의 CPU에서도 끝나도록 넉넉히 잡은 응답 대기 (03 보완점의 임의 값). 화면 FindScheduleScreen의 POLL_LIMIT이 이보다 길다. */
+export const OLLAMA_TIMEOUT_MS = 300_000;
 /** 지시문·원문·응답이 잘리지 않을 문맥 길이 (03 보완점의 임의 값) */
 export const OLLAMA_CONTEXT_TOKENS = 8192;
 

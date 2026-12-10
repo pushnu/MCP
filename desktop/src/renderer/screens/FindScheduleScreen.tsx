@@ -19,7 +19,8 @@ import { reasonLabel } from "../lib/labels";
 import { candidatePatch, EMPTY_FORM, formFromCandidate, type ScheduleForm } from "../lib/time";
 
 const POLL_MS = 1500;
-const POLL_LIMIT = 80;
+// 백엔드가 이 PC의 Ollama를 기다리는 300초(OLLAMA_TIMEOUT_MS)보다 오래 기다린다.
+const POLL_LIMIT = 220;
 
 type Phase = "loading" | "start" | "analyzing" | "ready";
 
