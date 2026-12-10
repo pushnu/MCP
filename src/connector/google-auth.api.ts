@@ -41,7 +41,14 @@ export class GoogleInvalidGrantError extends Error {
 
 /** Google API가 오류 상태로 답함. 응답 본문은 담지 않는다. */
 export class GoogleHttpError extends Error {
-  constructor(readonly status: number) {
+  /**
+   * @param apiDisabled Google Cloud 프로젝트에서 그 API를 켜지 않아 거절했다(403).
+   *   본문의 이유 코드만 보고 정하며 본문은 담지 않는다.
+   */
+  constructor(
+    readonly status: number,
+    readonly apiDisabled = false,
+  ) {
     super(`google api ${status}`);
   }
 }
